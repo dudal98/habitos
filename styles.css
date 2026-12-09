@@ -204,6 +204,10 @@ textarea.in{width:100%;min-height:110px;background:transparent;border-color:var(
 .two-line small{color:var(--mut);font-size:13px}
 .alert{display:flex;align-items:center;gap:10px;margin:8px 6px;width:calc(100% - 12px);padding:12px 14px;border-radius:10px;background:var(--acc);color:#16161c;font-weight:500;text-align:left}
 .alert span{flex:1}
+.alert.off{background:var(--card);color:var(--text);border:2px solid var(--line);font-weight:400}
+.alert button{min-height:36px;padding:0 8px;color:var(--acc);text-decoration:underline}
+.strip .rest small:after{content:" •";color:#f7c97f}
+.hm u.rest,.hw u.rest{background:repeating-linear-gradient(45deg,#272727 0 4px,#4a4434 4px 8px)}
 .dot{background:var(--acc);color:#16161c;border-radius:10px;padding:1px 8px;font-size:13px;margin-left:6px}
 
 /* Peso */

@@ -104,13 +104,14 @@ function vToday() {
   const teams = sel >= L.addDays(td, -30) ? Social.teams().filter(t => L.teamActive(t, sel)) : [];
   const alert = news() ? `<button class="alert" data-a="go" data-to="#/amigos">${ic('people', 20)}<span>${news() === 1 ? '1 convite esperando' : news() + ' convites esperando'}</span>${ic('right', 18)}</button>` : '';
   const teamSec = section('team', 'people', 'Metas do grupo', teams.map(teamRow).join(''), teams.filter(t => !L.teamView(t, sel, Social.me()?.id).done).length, teams.length);
-  const body = alert + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
+  const rest = L.isOff(sel) ? `<div class="alert off">${ic('rest', 20)}<span>Dia de folga. Nada conta contra sua sequência.</span><button data-a="unrest">Remover</button></div>` : '';
+  const body = alert + rest + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
     groups.map(([k, t, f]) => { const g = due.filter(f); return section(k, k === 'quit' ? 'ban' : 'rows', t, g.map(habitRow).join(''), g.filter(h => !L.isDone(h, S.logsOf(h), sel)).length, g.length); }).join('') + teamSec + section('later', 'rows', 'Hábitos que começaram depois', later.map(habitRow).join(''), later.length, later.length);
   return page({
     left: burger + btn('go', 'chart', 'Relatórios', 'sq bare', 'data-to="#/relatorios"'),
     title: `<button data-a="totoday" title="Voltar para hoje">${sel === td ? 'Hoje' : dm(sel)}</button>`,
     right: btn('week', 'left', 'Semana anterior', 'sq bare hov', 'data-n="-7"') + btn('week', 'right', 'Próxima semana', 'sq bare hov', 'data-n="7"') + btn('go', 'timer', 'Cronômetro', 'sq bare', 'data-to="#/cronometro"'),
-    extra: `<div class="strip" id="strip">${L.range(ws, L.addDays(ws, 6)).map(d => `<button data-a="day" data-d="${d}" class="${d === td ? 'today' : ''} ${d === sel ? 'on' : ''}" aria-label="${dm(d)}" aria-pressed="${d === sel}"><small>${DIAS[L.dow(d)]}</small>${+d.slice(8)}</button>`).join('')}</div>`,
+    extra: `<div class="strip" id="strip">${L.range(ws, L.addDays(ws, 6)).map(d => `<button data-a="day" data-d="${d}" class="${d === td ? 'today' : ''} ${d === sel ? 'on' : ''} ${L.isOff(d) ? 'rest' : ''}" aria-label="${dm(d)}${L.isOff(d) ? ', folga' : ''}" aria-pressed="${d === sel}"><small>${DIAS[L.dow(d)]}</small>${+d.slice(8)}</button>`).join('')}</div>`,
     cls: 'fab-room', body: body || '<div class="empty"><b>Nenhuma tarefa ou hábito</b>Toque no botão + para adicionar</div>',
     foot: `<button class="fab" data-a="add" aria-label="Adicionar">${ic('plus', 30)}</button>`,
   });
@@ -159,7 +160,7 @@ ${d.sched === 'days' ? `<div class="days">${DIAS.map((x, i) => `<button class="$
 /* ---------- Detalhe do hábito ---------- */
 function cellHtml(h, l, d, big, pick) {
   const v = L.cell(h, l, d, today()), part = v > 0 && v < 1;
-  const cls = [v == null ? '' : v > 0 ? 'hit' : 'miss', pick && d === sel ? 'sel' : ''].join(' ');
+  const cls = [L.isOff(d) && !(v > 0) ? 'rest' : '', v == null ? '' : v > 0 ? 'hit' : 'miss', pick && d === sel ? 'sel' : ''].join(' ');
   return `<u class="${cls}" ${pick && d <= today() ? `data-a="pick" data-d="${d}"` : ''} ${part ? `style="background:color-mix(in srgb,var(--c) ${Math.round(30 + v * 50)}%,#2b2b2b)"` : ''} title="${dm(d)}">${big ? +d.slice(8) : ''}</u>`;
 }
 const monthGrid = (h, l, date, pick) => `<div class="hw">${DIAS.map(x => `<span>${x}</span>`).join('')}${'<span></span>'.repeat(L.dow(L.monthStart(date)))}${L.range(L.monthStart(date), L.monthEnd(date)).map(d => cellHtml(h, l, d, true, pick)).join('')}</div>`;
@@ -444,7 +445,16 @@ const A = {
   week: d => { sel = L.addDays(sel, +d.n); render(); },
   totoday: () => { sel = today(); render(); },
   fold: d => { collapsed[d.k] = !collapsed[d.k]; save('habitos.fechados', collapsed); render(); },
-  add: () => sheet(`<h2>Adicionar</h2><button class="b" data-a="go" data-to="#/tarefa/nova">${ic('list')}Nova tarefa</button><button class="b" data-a="go" data-to="#/novo">${ic('checkbox')}Novo hábito</button><button class="b" data-a="go" data-to="#/entrada/nova">${ic('note')}Escrever no diário</button>`),
+  add: () => sheet(`<h2>Adicionar</h2><button class="b" data-a="go" data-to="#/tarefa/nova">${ic('list')}Nova tarefa</button><button class="b" data-a="go" data-to="#/novo">${ic('checkbox')}Novo hábito</button><button class="b" data-a="go" data-to="#/entrada/nova">${ic('note')}Escrever no diário</button><button class="b" data-a="rest">${ic('rest')}Dia de folga</button>`),
+  rest: () => sheet(`<h2>Dia de folga</h2><p>Viagem, doença ou descanso: os hábitos desses dias não quebram sua sequência. Se fizer mesmo assim, conta.</p><label class="f pf">De<input class="in" type="date" id="ra" value="${sel}"></label><label class="f pf">Até<input class="in" type="date" id="rb" value="${sel}"></label><button class="b l" data-a="saverest">Salvar</button>`),
+  saverest: () => {
+    const a = $('#ra').value, b = $('#rb').value;
+    if (!a || !b) return toast('Escolha as datas');
+    if (b < a) return toast('A data final vem antes do início');
+    if (b > L.addDays(a, 89)) return toast('Escolha até 90 dias de cada vez');
+    dlg.close(); S.setOff(L.range(a, b), true); toast(a === b ? 'Folga marcada' : 'Folgas marcadas');
+  },
+  unrest: () => S.setOff([sel], false),
   tick: d => {
     const h = S.get(d.id), l = S.logsOf(h), v = l[sel] ?? 0;
     if (h.type === 'quit') return go('#/habito/' + h.id);
@@ -676,6 +686,7 @@ function render() {
     lastHash = null;
     return;
   }
+  L.setOff(S.daysOff());
   const [r, ...args] = route(), top = $('main')?.scrollTop ?? 0, same = lastHash === location.hash;
   const html = VIEWS[r]?.(...args);
   if (html == null) { lastHash = null; location.replace('#/hoje'); return; }

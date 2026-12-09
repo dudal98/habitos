@@ -1,5 +1,6 @@
 // O que mudou, do mais novo ao mais antigo. Aparece ao tocar na versão.
 export const NEWS = [
+  ['9 dez', 'Dia de folga: viaje ou descanse sem perder a sequência (botão +)'],
   ['9 dez', 'Botão de versão com a lista de novidades'],
   ['9 dez', 'Calendário do celular e registro em dias anteriores'],
   ['9 dez', 'Todas as medidas em uma tabela só'],

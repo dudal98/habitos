@@ -79,3 +79,26 @@ test('peso: estatísticas, variação e meta', () => {
   assert.deepEqual(L.periodRange('month', '2026-02-10'), ['2026-02-01', '2026-02-28']);
   assert.equal(L.shiftPeriod('month', '2026-12-09', -1), '2026-11-30'); assert.equal(L.shiftPeriod('year', '2026-12-09', 1), '2027-01-01');
 });
+test('folga não quebra nem soma na sequência', () => {
+  const d = (...x) => Object.fromEntries(x.map(y => [y, 1]));
+  try {
+    L.setOff(['2026-12-07']);
+    assert.equal(L.streak(h(), d('2026-12-06', '2026-12-08', T), T), 3);
+    assert.equal(L.streak(h(), d('2026-12-06', '2026-12-07', '2026-12-08', T), T), 4);
+    assert.equal(L.streak(h(), d('2026-12-05', '2026-12-08', T), T), 2);
+    assert.equal(L.rate(h(), d('2026-12-06', '2026-12-08', T), '2026-12-06', T, T), 1);
+    L.setOff([T]);
+    assert.equal(L.streak(h(), d('2026-12-07', '2026-12-08'), T), 2);
+    // Semana inteira de folga é pulada; metade da semana pede metade da meta.
+    const w = h({ sched: 'num', num: 4, start: '2026-11-22' });
+    const old = d('2026-11-22', '2026-11-23', '2026-11-24', '2026-11-25');
+    L.setOff(L.range('2026-11-29', '2026-12-05'));
+    assert.equal(L.streak(w, old, T), 1);
+    L.setOff(L.range('2026-11-29', '2026-12-02'));
+    assert.equal(L.streak(w, old, T), 0);
+    assert.equal(L.streak(w, { ...old, ...d('2026-12-03') }, T), 2);
+    const km = h({ period: 'week', target: 14, start: '2026-11-29' });
+    assert.equal(L.streak(km, { '2026-12-03': 6 }, T), 1);
+    assert.equal(L.streak(km, { '2026-12-03': 5 }, T), 0);
+  } finally { L.setOff([]); }
+});

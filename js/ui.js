@@ -17,6 +17,7 @@ const P = {
   scale: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 10a5 5 0 0 1 8 0M12 11l1.5-3"/>', checkbox: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>',
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2.500.8 3.500 3 3.500 5.500"/>',
   camera: '<path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.5"/>', save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>', pen: '<path d="M4 6h11M4 11h7M4 16h5M12 19l1-3 6-6 2 2-6 6z"/>',
+  rest: '<path d="M5 9h11v6a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM16 10h2a2.5 2.5 0 0 1 0 5h-2M8 3v3M12 3v3"/>',
   like: LIKE, dislike: `<g transform="rotate(180 12 12)">${LIKE}</g>`, redo: '<path d="M18 8a7 7 0 1 0 1 5M19 4v5h-5"/>',
   week: '<rect x="3" y="5" width="18" height="14"/><path d="M9 5v14M15 5v14"/>', month: '<rect x="3" y="5" width="18" height="14"/><path d="M9 5v14M15 5v14M3 12h18"/>',
   year: '<g fill="currentColor" stroke="none">' + [4, 10, 16].flatMap(x => [4, 10, 16].map(y => `<rect x="${x}" y="${y}" width="4" height="4"/>`)).join('') + '</g>',

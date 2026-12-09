@@ -45,6 +45,9 @@ function write(list) {
   persist(); schedule(); emit('local');
 }
 export const put = r => write([r]);
+// Folga: registros do hábito fictício 'off'.
+export const daysOff = () => Object.keys(logsOf({ id: 'off' }));
+export const setOff = (days, on) => write(days.map(date => { const id = `log:off:${date}`; return on ? { id, kind: 'log', habitId: 'off', date, value: 1 } : { id, kind: 'log', deleted: true }; }));
 export const del = ids => write(ids.filter(id => items[id]).map(id => ({ id, kind: items[id].kind, deleted: true })));
 export const setLog = (habitId, date, value) => {
   const id = `log:${habitId}:${date}`;

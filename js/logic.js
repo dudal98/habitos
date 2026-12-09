@@ -38,6 +38,20 @@ export function isDone(h, logs, date) {
   const t = total(h, logs, date);
   return h.goal === 'neg' ? t <= h.target : t >= h.target;
 }
+// Dias de folga: não contam contra ninguém. Quem faz mesmo assim, ganha o dia.
+let off = new Set();
+export const setOff = days => { off = new Set(days); };
+export const isOff = date => off.has(date);
+const worked = (a, b) => range(a, b).filter(d => !off.has(d)).length;
+// Período sem folga: undefined. Com folga: true se a meta proporcional foi cumprida, null se não conta.
+export function onLeave(h, logs, date) {
+  if (h.type === 'quit' || !off.size) return undefined;
+  const [a, b] = bounds(h, date), n = worked(a, b), all = range(a, b).length;
+  if (n === all) return undefined;
+  if (h.goal === 'neg') return isDone(h, logs, date) ? true : null;
+  const need = Math.floor(h.target * n / all);
+  return isDone(h, logs, date) || (need > 0 && h.type === 'count' && total(h, logs, date) >= need) ? true : null;
+}
 const weeklyCount = h => periodOf(h) === 'day' && h.sched === 'num';
 const daysDone = (h, logs, ws) => range(ws, addDays(ws, 6)).filter(d => d >= h.start && isDone(h, logs, d)).length;
 
@@ -46,7 +60,8 @@ export function streak(h, logs, today) {
   let n = 0, first = true;
   if (weeklyCount(h)) {
     for (let w = weekStart(today); addDays(w, 6) >= h.start; w = addDays(w, -7)) {
-      if (daysDone(h, logs, w) >= h.num) n++; else if (!first) break;
+      const need = Math.floor(h.num * worked(w, addDays(w, 6)) / 7), did = daysDone(h, logs, w);
+      if (did >= h.num || (need > 0 && did >= need)) n++; else if (need > 0 && !first) break;
       first = false;
     }
     return n;
@@ -55,7 +70,9 @@ export function streak(h, logs, today) {
     const [a, b] = bounds(h, d);
     if (b < h.start) break;
     if (isDue(h, d) || a < b) {
-      if (isDone(h, logs, d)) n++; else if (!first || h.goal === 'neg' || h.type === 'quit') break;
+      const leave = onLeave(h, logs, d);
+      if (leave === null) { first = false; d = addDays(a, -1); continue; }
+      if (leave || isDone(h, logs, d)) n++; else if (!first || h.goal === 'neg' || h.type === 'quit') break;
     }
     first = false;
     d = addDays(a, -1);
@@ -68,14 +85,14 @@ export function rate(h, logs, from, to, today) {
   const a = from > h.start ? from : h.start, b = to < today ? to : today;
   if (a > b) return null;
   if (weeklyCount(h)) {
-    const days = range(a, b), need = days.length * h.num / 7;
-    return Math.min(1, days.filter(d => isDone(h, logs, d)).length / need);
+    const days = range(a, b), need = days.filter(d => !off.has(d)).length * h.num / 7;
+    return need ? Math.min(1, days.filter(d => isDone(h, logs, d)).length / need) : null;
   }
   let sum = 0, n = 0;
   for (let d = a; d <= b;) {
-    const [, e] = bounds(h, d), done = isDone(h, logs, d);
+    const [, e] = bounds(h, d), leave = onLeave(h, logs, d), done = leave || isDone(h, logs, d);
     const open = e >= today && !done && h.goal !== 'neg' && h.type !== 'quit';
-    if ((periodOf(h) !== 'day' || isDue(h, d)) && !open) {
+    if (leave !== null && (periodOf(h) !== 'day' || isDue(h, d)) && !open) {
       n++;
       sum += done ? 1 : h.type === 'count' && h.goal === 'pos' ? Math.min(1, total(h, logs, d) / h.target) : 0;
     }
@@ -87,6 +104,7 @@ export function rate(h, logs, from, to, today) {
 // Intensidade de 0 a 1 do quadradinho, ou null fora do período do hábito.
 export function cell(h, logs, date, today) {
   if (date > today || date < h.start) return null;
+  if (off.has(date) && periodOf(h) === 'day' && h.type !== 'quit' && (logs[date] == null || h.goal === 'neg')) return null;
   // Fora dos dias marcados, só aparece se foi feito mesmo assim.
   if (!isDue(h, date) && (logs[date] == null || h.goal === 'neg')) return null;
   if (h.type !== 'count' && h.type !== 'journal') return isDone(h, logs, date) ? 1 : 0;
