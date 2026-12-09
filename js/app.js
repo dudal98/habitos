@@ -4,6 +4,7 @@ import * as Auth from './auth.js';
 import * as Social from './social.js';
 import * as F from './friends.js';
 import * as W from './weight.js';
+import * as Ics from './ics.js';
 import { avatar, shrinkPhoto, ic, esc, hex, num, unitOf, moodOf, clean, plain, COLORS, UNITS, MOODS, FEEL, SUGGEST } from './ui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -95,12 +96,14 @@ function vToday() {
   const todos = S.all('todo').filter(t => (t.done ? (t.doneAt || t.date) === sel : t.date === sel || (sel === td && t.date < td)))
     .sort((a, b) => !!a.done - !!b.done || (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')));
   const due = habits().filter(h => L.isDue(h, sel));
+  // Em dias passados, dá para registrar também os hábitos criados depois.
+  const later = sel < td ? habits().filter(h => h.type !== 'quit' && h.start > sel && L.isDue({ ...h, start: sel }, sel)) : [];
   const groups = [['day', 'Hábitos diários', h => h.type !== 'quit' && L.periodOf(h) === 'day'], ['week', 'Hábitos semanais', h => L.periodOf(h) === 'week'], ['month', 'Hábitos mensais', h => L.periodOf(h) === 'month'], ['quit', 'Parando', h => h.type === 'quit']];
   const teams = sel >= L.addDays(td, -30) ? Social.teams().filter(t => L.teamActive(t, sel)) : [];
   const alert = news() ? `<button class="alert" data-a="go" data-to="#/amigos">${ic('people', 20)}<span>${news() === 1 ? '1 convite esperando' : news() + ' convites esperando'}</span>${ic('right', 18)}</button>` : '';
   const teamSec = section('team', 'people', 'Metas do grupo', teams.map(teamRow).join(''), teams.filter(t => !L.teamView(t, sel, Social.me()?.id).done).length, teams.length);
   const body = alert + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
-    groups.map(([k, t, f]) => { const g = due.filter(f); return section(k, k === 'quit' ? 'ban' : 'rows', t, g.map(habitRow).join(''), g.filter(h => !L.isDone(h, S.logsOf(h), sel)).length, g.length); }).join('') + teamSec;
+    groups.map(([k, t, f]) => { const g = due.filter(f); return section(k, k === 'quit' ? 'ban' : 'rows', t, g.map(habitRow).join(''), g.filter(h => !L.isDone(h, S.logsOf(h), sel)).length, g.length); }).join('') + teamSec + section('later', 'rows', 'Hábitos que começaram depois', later.map(habitRow).join(''), later.length, later.length);
   return page({
     left: burger + btn('go', 'chart', 'Relatórios', 'sq bare', 'data-to="#/relatorios"'),
     title: `<button data-a="totoday" title="Voltar para hoje">${sel === td ? 'Hoje' : dm(sel)}</button>`,
@@ -372,13 +375,20 @@ const needed = h => { const l = S.logsOf(h); return Math.max(0, h.target - L.tot
 function logSheet(h) {
   if (sel > today()) return toast('Esse dia ainda não chegou');
   if (h.type === 'weight') return newRecord(h);
-  if (sel < h.start) return toast('O hábito começa depois desse dia');
   if (h.type === 'journal') { draftKey = ''; return go(`#/entrada/nova/${h.id}`); }
   const v = S.logsOf(h)[sel], head = `<h2>${esc(h.name)}</h2><p>${sel === today() ? 'Hoje' : dm(sel)}</p>`;
   const rm = v == null ? '' : '<button class="b red" data-a="clearlog">Apagar registro</button>';
   if (h.type === 'mood') return newRecord(h);
   const full = h.type === 'count' && h.goal === 'pos' && needed(h) > (v ?? 0) ? `<button class="b" data-a="logv" data-v="${needed(h)}">Completar meta</button>` : '';
   sheet(`${head}<div class="step"><button data-a="step" data-n="-1" aria-label="Diminuir">${ic('minus')}</button><input id="lv" type="number" inputmode="decimal" step="any" min="0" value="${v ?? 0}" aria-label="Valor"><button data-a="step" data-n="1" aria-label="Aumentar">${ic('plus')}</button></div><p>${unitOf(h.unit, 2)}</p>${full}<button class="b l" data-a="logsave">Salvar</button>${rm}`, { h });
+}
+let pc = null;
+function phoneSheet() {
+  sheet(`<h2>Calendário do celular</h2><p>${esc(pc.title)}</p>${pc.todo ? '' : pc.mdays.length ? `<p>Todo ${schedText({ sched: 'mdays', mdays: pc.mdays })}</p>` : `<div class="days">${DIAS.map((x, i) => `<button class="${pc.days.includes(i) ? 'on' : ''}" aria-pressed="${pc.days.includes(i)}" data-a="pday" data-i="${i}">${x}</button>`).join('')}</div>`}<label class="f pf">Horário (vazio = dia todo)<input class="in" id="ptime" type="time" value="${esc(pc.time)}"></label><button class="b l" data-a="pgoogle">Google Agenda</button><button class="b" data-a="pics">iPhone ou outro calendário</button><p class="small">Se mudar o horário ou os dias aqui no app, coloque de novo no celular.</p>`);
+}
+function phoneEvent() {
+  if (!pc.todo && !pc.days.length && !pc.mdays.length) { toast('Escolha pelo menos um dia'); return null; }
+  return { ...pc, date: Ics.firstDate(pc, pc.from) };
 }
 let pf = null;
 function profileSheet() {
@@ -409,7 +419,10 @@ function tagArrow() {
   const t = $('.tags', dlg);
   if (t) $('.tagbox', dlg).classList.toggle('end', t.scrollLeft + t.clientWidth >= t.scrollWidth - 4);
 }
-const setValue = v => { const { h, set } = ctx; dlg.close(); set ? set(v) : S.setLog(h.id, sel, v); };
+// Registrar em um dia anterior ao início do hábito puxa o início para esse dia.
+function startBy(h, date) { if (h.type !== 'quit' && date < h.start) S.put({ ...h, start: date }); }
+function logDay(h, date, v) { if (v != null) startBy(h, date); S.setLog(h.id, date, v); }
+const setValue = v => { const { h, set } = ctx; dlg.close(); set ? set(v) : logDay(h, sel, v); };
 
 /* ---------- Ações ---------- */
 const A = {
@@ -430,7 +443,7 @@ const A = {
     if (h.type !== 'count') return logSheet(h);
     if (h.goal === 'pos' && L.isDone(h, l, sel)) return h.target === 1 && v ? S.setLog(h.id, sel, null) : logSheet(h);
     if (h.target > 12 || ['minutos', 'horas', 'km', 'ml', 'litros', 'kcal', 'passos'].includes(h.unit)) return logSheet(h);
-    S.setLog(h.id, sel, v + 1);
+    logDay(h, sel, v + 1);
   },
   todo: d => { const t = S.get(d.id); S.put({ ...t, done: !t.done, doneAt: t.done ? '' : today() }); },
   log: d => logSheet(S.get(d.id)),
@@ -463,10 +476,7 @@ const A = {
     const weight = h.type === 'weight', { vals, error } = weight ? W.parse(h, md.vals) : {};
     if (error) return toast(error);
     if (weight && !Object.keys(vals).length) return toast('Preencha pelo menos uma medida');
-    if (date < h.start) {
-      if (!weight) return toast('O hábito começa depois desse dia');
-      S.put({ ...h, start: date }); // registro antigo também conta
-    }
+    startBy(h, date);
     const text = md.note ? md.text.trim() : '';
     let entryId = S.get(md.entryId) ? md.entryId : '';
     if (text) { entryId = S.uidNew(); S.put({ id: entryId, kind: 'entry', html: text.split('\n').map(l => `<div>${esc(l) || '<br>'}</div>`).join(''), date, time, habitId: h.id }); }
@@ -516,8 +526,29 @@ const A = {
     t.id = d.id === 'nova' ? S.uidNew() : d.id; t.kind = 'todo';
     draftKey = ''; S.put(t); go('#/hoje');
   },
-  tmenu: d => ask('Excluir tarefa?', 'Não dá para desfazer.', 'Excluir', () => { draftKey = ''; S.del([d.id]); go('#/hoje'); }),
-  hmenu: d => { const h = S.get(d.id), id = esc(h.id); sheet(`<h2>${esc(h.name)}</h2><button class="b" data-a="go" data-to="#/editar/${id}">Editar</button><button class="b" data-a="arch" data-id="${id}">${h.archived ? 'Desarquivar' : 'Arquivar'}</button><button class="b red" data-a="delhabit" data-id="${id}">Excluir</button>`); },
+  tmenu: d => { const t = S.get(d.id), id = esc(t.id); sheet(`<h2>${esc(t.title)}</h2><button class="b" data-a="phone" data-id="${id}">${ic('cal', 20)}Colocar no calendário do celular</button><button class="b red" data-a="deltodo" data-id="${id}">Excluir</button>`); },
+  phone: d => {
+    const r = S.get(d.id), todo = r.kind === 'todo', month = r.sched === 'mdays' && L.periodOf(r) === 'day';
+    const all = [0, 1, 2, 3, 4, 5, 6], n = r.sched === 'num' ? r.num : r.type === 'count' && r.period === 'week' && r.unit === 'vez' ? r.target : 0;
+    const spread = n > 0 && n < 7 ? all.filter(i => [[1], [1, 4], [1, 3, 5], [1, 2, 4, 5], [1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6]][Math.ceil(n) - 1].includes(i)) : all;
+    pc = { id: r.id, title: todo ? r.title : r.name, color: r.color, todo, time: r.time || (todo ? '' : '08:00'), dur: Number(r.dur) || 30, from: todo ? r.date : r.start > today() ? r.start : today(),
+      days: todo || month ? [] : r.type === 'count' && r.period === 'month' ? [] : r.sched === 'days' && L.periodOf(r) === 'day' ? r.days : spread,
+      mdays: todo ? [] : month ? r.mdays : r.type === 'count' && r.period === 'month' ? [+today().slice(8)] : [] };
+    phoneSheet();
+  },
+  pday: d => { const i = +d.i; pc.days = pc.days.includes(i) ? pc.days.filter(x => x !== i) : [...pc.days, i]; phoneSheet(); },
+  pgoogle: () => { const ev = phoneEvent(); if (ev) { dlg.close(); window.open(Ics.googleLink(ev), '_blank', 'noopener'); } },
+  pics: () => {
+    const ev = phoneEvent();
+    if (!ev) return;
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([Ics.toICS(ev)], { type: 'text/calendar;charset=utf-8' }));
+    a.download = 'habito.ics'; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    dlg.close(); toast('Abra o arquivo baixado para adicionar ao calendário');
+  },
+  deltodo: d => ask('Excluir tarefa?', 'Não dá para desfazer.', 'Excluir', () => { draftKey = ''; S.del([d.id]); go('#/hoje'); }),
+  hmenu: d => { const h = S.get(d.id), id = esc(h.id); sheet(`<h2>${esc(h.name)}</h2><button class="b" data-a="go" data-to="#/editar/${id}">Editar</button>${h.type === 'quit' ? '' : `<button class="b" data-a="phone" data-id="${id}">${ic('cal', 20)}Colocar no calendário do celular</button>`}<button class="b" data-a="arch" data-id="${id}">${h.archived ? 'Desarquivar' : 'Arquivar'}</button><button class="b red" data-a="delhabit" data-id="${id}">Excluir</button>`); },
   arch: d => { const h = S.get(d.id); dlg.close(); S.put({ ...h, archived: !h.archived }); go(h.archived ? '#/hoje' : '#/arquivados'); },
   delhabit: d => ask('Excluir hábito?', 'O hábito e o histórico somem de todos os aparelhos. Para só tirar da lista, use Arquivar.', 'Excluir', () => { S.del([...S.all('log').filter(l => l.habitId === d.id).map(l => l.id), d.id]); go('#/hoje'); }),
   emenu: d => sheet(`<h2>Entrada</h2><button class="b" data-a="go" data-to="#/entrada/${esc(d.id)}">Editar</button><button class="b red" data-a="delentry" data-id="${esc(d.id)}">Excluir</button>`),
@@ -527,6 +558,8 @@ const A = {
     if (!plain(html).trim()) return toast('Escreva alguma coisa');
     if (!draft.date) return toast('Escolha a data');
     const e = { ...draft, html, kind: 'entry', id: d.id === 'nova' ? S.uidNew() : d.id };
+    const h = e.habitId && S.get(e.habitId);
+    if (h?.type === 'journal') startBy(h, e.date);
     draftKey = ''; S.put(e); go('#/diario');
   },
   cal: d => { calDate = +d.n ? L.addDays(calDate, +d.n) : today(); render(); },
@@ -682,6 +715,7 @@ document.addEventListener('input', e => {
   else if (el.dataset?.mg) (draft.g ??= {})[el.dataset.mg] = el.value;
   else if (el.id === 'wkey') { W.pick(el.value); render(); }
   else if (el.id === 'mat') md.at = el.value.slice(0, 16);
+  else if (el.id === 'ptime') pc.time = el.value;
   else if (el.id === 'pfname') pf.name = el.value;
   else if (el.id === 'mtext') md.text = el.value;
   else if (el.id === 'ed') draft.html = el.innerHTML;
