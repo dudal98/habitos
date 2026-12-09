@@ -7,6 +7,8 @@ import * as W from './weight.js';
 import * as Push from './push.js';
 import * as Photos from './photos.js';
 import * as Ics from './ics.js';
+import { yearData, yearOf, inSeason } from './year.js';
+import * as Story from './story.js';
 import { VERSION, DATE } from './version.js';
 import { NEWS } from './news.js';
 import { REMINDERS } from './config.js';
@@ -110,7 +112,8 @@ function vToday() {
   const rest = L.isOff(sel) ? `<div class="alert off">${ic('rest', 20)}<span>Dia de folga. Nada conta contra sua sequência.</span><button data-a="unrest">Remover</button></div>` : '';
   const ch = Social.cheers(), cheer = ch.length ? `<button class="alert" data-a="cheers">${ic('smile', 20)}<span>${[...new Set(ch.map(c => c.emoji))].map(esc).join(' ')} ${ch.length === 1 ? (ch[0].msg ? `${esc(ch[0].name)}: ${esc(ch[0].msg)}` : `${esc(ch[0].name)} reagiu a você`) : `${ch.length} reações para você`}</span>${ic('right', 18)}</button>` : '';
   const recap = sel === td && L.dow(td) < 2 && local('habitos.semana', '') !== lastWeek() && weekData(lastWeek()).rate != null ? `<button class="alert" data-a="go" data-to="#/semana">${ic('week', 20)}<span>O resumo da sua semana está pronto</span>${ic('right', 18)}</button>` : '';
-  const body = alert + cheer + recap + rest + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
+  const yr = yearOf(td), wrapped = sel === td && inSeason(td) && local('habitos.ano', 0) !== yr && !yearInfo(yr).empty ? yearAlert(yr, `Sua retrospectiva de ${yr} está pronta`) : '';
+  const body = alert + cheer + wrapped + recap + rest + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
     groups.map(([k, t, f]) => { const g = due.filter(f); return section(k, k === 'quit' ? 'ban' : 'rows', t, g.map(habitRow).join(''), g.filter(h => !L.isDone(h, S.logsOf(h), sel)).length, g.length); }).join('') + teamSec + section('later', 'rows', 'Hábitos que começaram depois', later.map(habitRow).join(''), later.length, later.length);
   return page({
     left: burger + btn('go', 'chart', 'Relatórios', 'sq bare', 'data-to="#/relatorios"'),
@@ -324,6 +327,7 @@ function vCal() {
 }
 
 /* ---------- Relatórios ---------- */
+const yearAlert = (y, text) => `<button class="alert" data-a="go" data-to="#/ano/${y}">${ic('year', 20)}<span>${text}</span>${ic('right', 18)}</button>`;
 function vRep() {
   const { mode, date } = rep, y = date.slice(0, 4), td = today();
   const [a, b] = mode === 'week' ? [L.weekStart(date), L.addDays(L.weekStart(date), 6)] : mode === 'month' ? [L.monthStart(date), L.monthEnd(date)] : [y + '-01-01', y + '-12-31'];
@@ -337,7 +341,7 @@ function vRep() {
   return page({
     left: btn('go', 'x', 'Fechar', 'sq bare', 'data-to="#/hoje"'), title: 'Relatórios', right: btn('go', 'week', 'Resumo da semana', 'sq bare', 'data-to="#/semana"'),
     extra: `<div class="seg w">${[['week', 'Semana'], ['month', 'Mês'], ['year', 'Ano']].map(([k, t]) => `<button data-a="rmode" data-m="${k}" class="${mode === k ? 'on' : ''}" aria-pressed="${mode === k}">${ic(k, 20)}${t}</button>`).join('')}</div><div class="seg"><span>${lab}</span>${btn('rnav', 'left', 'Anterior', '', 'data-n="-1"')}<button data-a="rnav" data-n="0" class="${td >= a && td <= b ? 'on' : ''}">Hoje</button>${btn('rnav', 'right', 'Próximo', '', 'data-n="1"')}</div>`,
-    body: rows || '<div class="empty"><b>Nenhum hábito ainda</b>Crie um hábito para ver o relatório</div>',
+    body: rows ? (mode === 'year' ? yearAlert(y, `Sua retrospectiva de ${y}`) : '') + rows : '<div class="empty"><b>Nenhum hábito ainda</b>Crie um hábito para ver o relatório</div>',
   });
 }
 
@@ -366,6 +370,26 @@ ${w.mood != null && p.mood != null ? `<p class="hint">${moodOf(w.mood)[1]} Humor
 ${best?.[1] ? `<p class="hint">🔥 Sua maior sequência agora é de <b>${esc(best[0].name)}</b>: ${runText(best[1], L.medals(best[0], S.logsOf(best[0]), td))}.</p>` : ''}
 ${w.rows.length ? `<div class="sec">${ic('rows', 20)}<span>Hábitos</span></div><div class="list">${w.rows.map(([h, v]) => `<div class="row" tabindex="0" role="link" data-a="go" data-to="#/habito/${esc(h.id)}" style="--c:${hex(h.color)}"><span class="pill">${esc(h.name)}</span><span class="t">${F.bar(v * 100, h.color)}</span><span class="v">${pct(v)}</span></div>`).join('')}</div>` : ''}`,
   });
+}
+
+/* ---------- Retrospectiva ---------- */
+let ystep = 0, yshown = '', yhide = false, yimg = null;
+const yearInfo = y => yearData({
+  habits: S.all('habit').map(h => ({ h, logs: S.logsOf(h) })), todos: S.all('todo').filter(t => t.done).map(t => t.doneAt || t.date),
+  notes: S.all('entry').map(e => e.date), moods: S.all('habit').filter(h => h.type === 'mood').flatMap(h => S.moodLogs(h.id)),
+}, y, today());
+const yearSlides = d => Story.slides(d, Social.me()?.name ?? '');
+const yroute = () => (/^\d{4}$/.test(route()[1] ?? '') ? Number(route()[1]) : yearOf(today()));
+function vYear() {
+  const y = yroute(), d = yearInfo(y);
+  if (d.empty) return page({ left: back('#/relatorios'), title: `Retrospectiva ${y}`, body: '<div class="empty"><b>Nada neste ano</b>Registre seus hábitos para ver a retrospectiva</div>' });
+  if (y === yearOf(today())) save('habitos.ano', y);
+  const list = yearSlides(d);
+  ystep = Math.min(ystep, list.length - 1);
+  const key = `${y}/${ystep}`, fresh = key !== yshown, pic = JSON.stringify([d, yhide]);
+  yshown = key;
+  if (ystep === list.length - 1 && yimg?.key !== pic) Story.draw(d, yhide).then(c => { yimg = { key: pic, c, url: c.toDataURL('image/png') }; const el = $('#yimg'); if (el) el.src = yimg.url; });
+  return Story.story(list, ystep, fresh, yimg?.key === pic ? yimg.url : '', yhide);
 }
 
 /* ---------- Cronômetro ---------- */
@@ -510,6 +534,15 @@ const setValue = v => { const { h, set } = ctx; dlg.close(); set ? set(v) : logD
 const A = {
   go: d => { draftKey = ''; dlg.close(); go(d.to); },
   menu: () => sheet(nav()),
+  ystep: d => { ystep = Math.max(0, Math.min(yearSlides(yearInfo(yroute())).length - 1, ystep + Number(d.n))); render(); },
+  yhide: () => { yhide = !yhide; render(); },
+  yshare: async () => {
+    if (!yimg) return;
+    const blob = await new Promise(ok => yimg.c.toBlob(ok, 'image/png')), file = new File([blob], `meu-${yroute()}.png`, { type: 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) { try { await navigator.share({ files: [file] }); } catch (e) { if (e.name !== 'AbortError') toast('Não deu para compartilhar. Segure a imagem para salvar.'); } return; }
+    const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = file.name; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000); toast('Imagem baixada');
+  },
   version: () => sheet(`<h2>Versão ${VERSION}</h2><p>Atualizada em ${dm(DATE)}</p><ul class="news">${NEWS.slice(0, 8).map(([d, t]) => `<li>${esc(t)}<small>${esc(d)}</small></li>`).join('')}</ul><button class="b l" data-a="update">${ic('redo', 20)}Procurar atualização</button>`),
   update: async () => {
     try {
@@ -800,7 +833,7 @@ const A = {
 };
 
 /* ---------- Rotas e eventos ---------- */
-const VIEWS = { hoje: vToday, novo: vNew, form: () => vForm(), editar: vForm, habito: vHabit, tarefa: vTodo, diario: vJournal, entrada: vEntry, calendario: vCal, relatorios: vRep, conquistas: vMedals, semana: vWeek, cronometro: vTimer, arquivados: vArch, config: vCfg, amigos: vFriends, grupo: vTeam, novogrupo: () => vTeamForm(), editargrupo: vTeamForm };
+const VIEWS = { hoje: vToday, novo: vNew, form: () => vForm(), editar: vForm, habito: vHabit, tarefa: vTodo, diario: vJournal, entrada: vEntry, calendario: vCal, relatorios: vRep, conquistas: vMedals, semana: vWeek, ano: vYear, cronometro: vTimer, arquivados: vArch, config: vCfg, amigos: vFriends, grupo: vTeam, novogrupo: () => vTeamForm(), editargrupo: vTeamForm };
 let lastHash = null;
 function render() {
   if (recovery?.token || !Auth.user()) {
@@ -821,6 +854,7 @@ addEventListener('hashchange', () => {
   const r = route()[0];
   if (r !== 'form') draftKey = '';
   if (r !== 'novo') find = '';
+  ystep = 0; yshown = '';
   hmonth = sel;
   W.reset();
   render();
@@ -846,6 +880,7 @@ document.addEventListener('mousedown', e => {
   else document.execCommand(b.dataset.fmt, false, b.dataset.v || null);
 });
 document.addEventListener('keydown', e => {
+  if (route()[0] === 'ano' && $('.story') && ['ArrowLeft', 'ArrowRight'].includes(e.key)) return A.ystep({ n: e.key === 'ArrowLeft' ? -1 : 1 });
   if (e.key !== 'Enter' && e.key !== ' ') return;
   if (e.target.matches('[data-fmt]')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); }
   else if (e.target.matches('[tabindex][data-a]')) { e.preventDefault(); e.target.click(); }
