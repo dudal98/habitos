@@ -7,17 +7,17 @@ export const yearOf = today => Number(today.slice(0, 4)) - (today.slice(5, 7) ==
 export const inSeason = today => today.slice(5) >= '12-01' || today.slice(5) <= '01-15';
 const top = list => list.reduce((b, v, i) => (v > list[b] ? i : b), 0);
 
-// habits: [{ h, logs }]; todos: datas de conclusão; notes: datas; moods: [{ date, value }].
+// habits: [{ h, logs }]; todos: [{ done, due }] com as datas; notes: datas; moods: [{ date, value }].
 export function yearData({ habits, todos, notes, moods }, year, today) {
   const from = `${year}-01-01`, end = `${year}-12-31`, to = today < end ? today : end, inside = d => d >= from && d <= to;
-  const months = Array(12).fill(0), week = Array(7).fill(0), days = new Set();
+  const months = Array(12).fill(0), week = Array(7).fill(0), days = {};
   const tops = [];
   let run = null;
   for (const { h, logs } of habits) {
     // Em "parar" e "no máximo", um registro é um deslize, não uma conquista.
     if (h.type !== 'quit' && h.goal !== 'neg') {
       const done = Object.entries(logs).filter(([d, v]) => inside(d) && (h.type === 'mood' || h.type === 'weight' ? v != null : v > 0));
-      for (const [d] of done) { months[+d.slice(5, 7) - 1]++; week[L.dow(d)]++; days.add(d); }
+      for (const [d] of done) { months[+d.slice(5, 7) - 1]++; week[L.dow(d)]++; days[d] = (days[d] ?? 0) + 1; }
       if (done.length) tops.push({ h, days: done.length, sum: h.type === 'count' && h.unit !== 'vez' ? done.reduce((s, [, v]) => s + Number(v), 0) : null });
     }
     if (h.start > to) continue;
@@ -27,10 +27,12 @@ export function yearData({ habits, todos, notes, moods }, year, today) {
   }
   tops.sort((a, b) => b.days - a.days);
   const mood = moods.filter(m => inside(m.date)).map(m => Number(m.value));
-  const total = months.reduce((a, b) => a + b, 0), tasks = todos.filter(inside).length, pages = notes.filter(inside).length;
+  const total = months.reduce((a, b) => a + b, 0), tasks = todos.filter(t => inside(t.done)), when = Array(12).fill(0), timed = tasks.filter(t => t.due), pages = notes.filter(inside).length;
+  for (const t of tasks) when[+t.done.slice(5, 7) - 1]++;
+  const peak = Object.entries(days).reduce((b, [date, n]) => (n > (b?.n ?? 0) ? { date, n } : b), null);
   return {
-    year, to, partial: to < end, total, days: days.size, months, month: top(months), week, weekday: top(week), champ: tops[0] ?? null, tops: tops.slice(0, 5), kinds: tops.length, run, tasks, notes: pages,
-    mood: mood.length ? mood.reduce((a, b) => a + b, 0) / mood.length : null, empty: !total && !tasks && !pages,
+    year, to, partial: to < end, total, days: Object.keys(days).length, peak, months, month: top(months), week, weekday: top(week), champ: tops[0] ?? null, tops: tops.slice(0, 5), kinds: tops.length, run, tasks: tasks.length, taskMonth: top(when), onTime: timed.length ? timed.filter(t => t.done <= t.due).length / timed.length : null, notes: pages,
+    mood: mood.length ? mood.reduce((a, b) => a + b, 0) / mood.length : null, empty: !total && !tasks.length && !pages,
   };
 }
 

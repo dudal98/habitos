@@ -1,5 +1,5 @@
 // Rede primeiro; sem internet, usa a última cópia.
-const C = 'habitos-27';
+const C = 'habitos-28';
 const FILES = ['./', 'styles.css', 'manifest.webmanifest', 'icon.svg', 'icon.png', 'js/app.js', 'js/auth.js', 'js/config.js', 'js/friends.js', 'js/ics.js', 'js/social.js', 'js/weight.js', 'js/year.js', 'js/logic.js', 'js/news.js', 'js/notes.js', 'js/photos.js', 'js/push.js', 'js/version.js', 'js/store.js', 'js/story.js', 'js/ui.js'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(C).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'no-cache' }))))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('habitos-') && x !== C).map(x => caches.delete(x)))).then(() => clients.claim())));

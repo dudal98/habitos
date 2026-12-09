@@ -375,7 +375,7 @@ ${w.rows.length ? `<div class="sec">${ic('rows', 20)}<span>Hábitos</span></div>
 /* ---------- Retrospectiva ---------- */
 let ystep = 0, yheld = 0, yshown = '', yhide = false, yimg = null;
 const yearInfo = y => yearData({
-  habits: S.all('habit').map(h => ({ h, logs: S.logsOf(h) })), todos: S.all('todo').filter(t => t.done).map(t => t.doneAt || t.date),
+  habits: S.all('habit').map(h => ({ h, logs: S.logsOf(h) })), todos: S.all('todo').filter(t => t.done).map(t => ({ done: t.doneAt || t.date, due: t.date })),
   notes: S.all('entry').map(e => e.date), moods: S.all('habit').filter(h => h.type === 'mood').flatMap(h => S.moodLogs(h.id)),
 }, y, today());
 const yearSlides = d => Story.slides(d, Social.me()?.name ?? '');
@@ -389,7 +389,7 @@ function vYear() {
   yshown = `${y}/${ystep}`;
   const pic = JSON.stringify([d, yhide]);
   if (ystep === list.length - 1 && yimg?.key !== pic) Story.draw(d, yhide).then(c => { yimg = { key: pic, c, url: c.toDataURL('image/png') }; const el = $('#yimg'); if (el) el.src = yimg.url; });
-  return Story.story(list, ystep, yimg?.key === pic ? yimg.url : '', yhide);
+  return Story.story(list, ystep, yimg?.key === pic ? yimg.url : '', yhide, y);
 }
 
 /* ---------- Cronômetro ---------- */
@@ -855,7 +855,7 @@ function render() {
   app.innerHTML = html;
   $('main').scrollTop = same ? top : r === 'calendario' ? 400 : 0;
   lastHash = location.hash;
-  if (r === 'ano') { Story.fitText(app); Story.countUp(app); document.fonts?.load('800 40px "Bricolage Grotesque"').then(() => Story.fitText(app)).catch(() => {}); }
+  if (r === 'ano') { Story.fitText(app); Story.countUp(app); }
 }
 addEventListener('hashchange', () => {
   dlg.close();
