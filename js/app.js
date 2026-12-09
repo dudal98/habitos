@@ -5,6 +5,8 @@ import * as Social from './social.js';
 import * as F from './friends.js';
 import * as W from './weight.js';
 import * as Ics from './ics.js';
+import { VERSION, DATE } from './version.js';
+import { NEWS } from './news.js';
 import { avatar, shrinkPhoto, ic, esc, hex, num, unitOf, moodOf, clean, plain, COLORS, UNITS, MOODS, FEEL, SUGGEST } from './ui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -428,6 +430,13 @@ const setValue = v => { const { h, set } = ctx; dlg.close(); set ? set(v) : logD
 const A = {
   go: d => { draftKey = ''; dlg.close(); go(d.to); },
   menu: () => sheet(nav()),
+  version: () => sheet(`<h2>Versão ${VERSION}</h2><p>Atualizada em ${dm(DATE)}</p><ul class="news">${NEWS.slice(0, 8).map(([d, t]) => `<li>${esc(t)}<small>${esc(d)}</small></li>`).join('')}</ul><button class="b l" data-a="update">${ic('redo', 20)}Procurar atualização</button>`),
+  update: async () => {
+    try {
+      const txt = await (await fetch('js/version.js?' + Date.now(), { cache: 'no-store' })).text(), n = Number(txt.match(/VERSION = (\d+)/)?.[1]);
+      if (n > VERSION) location.reload(); else { dlg.close(); toast('Você já está na versão mais nova'); }
+    } catch { toast('Sem conexão. Verifique a internet.'); }
+  },
   close: () => dlg.close(),
   yes: () => { const { fn } = ctx; dlg.close(); fn(); },
   day: d => { sel = d.d; render(); },
@@ -760,6 +769,7 @@ function wake() {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 addEventListener('online', () => S.syncNow());
 setInterval(() => { if (!document.hidden) wake(); }, 60000);
+$('#ver').textContent = 'v' + VERSION;
 render();
 if (recovery?.error) { recovery = null; toast('Esse link expirou. Peça um novo em Esqueci a senha.'); }
 S.syncNow();

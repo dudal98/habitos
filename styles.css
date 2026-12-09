@@ -313,6 +313,10 @@ dialog::backdrop{background:#000a}
 .dist div+div{border-top:2px solid var(--line)}
 .row .t small{display:block;color:var(--mut);font-size:13px}
 .row .em{font-size:28px;flex:none}
+#ver{position:fixed;left:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);min-width:44px;min-height:36px;padding:0 12px;border-radius:18px;background:#000c;border:1px solid var(--line);color:var(--mut);font-size:13px;z-index:4}
+.news{margin:0;padding:0;list-style:none}
+.news li{padding:10px 2px;border-top:1px solid var(--line)}
+.news small{display:block;color:var(--mut);font-size:12px}
 .side{display:none}
 .nav button{display:flex;gap:14px;align-items:center;width:100%;padding:13px 14px;border-radius:10px;text-align:left}
 .nav .on{background:var(--btn)}
@@ -321,10 +325,12 @@ dialog::backdrop{background:#000a}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 .sq.hov{display:none}
 @media(hover:hover){button:hover{filter:brightness(1.12)}.chips{flex-wrap:wrap;overflow:visible}}
+@media(max-width:899px){body:has(.screen>.foot) #ver{display:none}}
 @media(min-width:900px){
+  #ver{left:16px;background:none}
   #app{display:flex}
   .screen{flex:1}
-  .side{display:block;width:240px;background:#000;border-right:2px solid var(--line);padding:18px 12px;flex:none}
+  .side{display:block;width:240px;background:#000;border-right:2px solid var(--line);padding:18px 12px 60px;flex:none;overflow-y:auto;scrollbar-width:none}
   .side h2{font-size:20px;margin:4px 14px 18px}
   .burger{visibility:hidden}
   .sq.hov{display:grid}

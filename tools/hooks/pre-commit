@@ -1,0 +1,6 @@
+#!/bin/sh
+# Numera a versão a cada commit: é o número que aparece no canto do site.
+n=$(( $(git rev-list --count HEAD 2>/dev/null || echo 0) + 1 ))
+printf '// Gerado por tools/hooks/pre-commit a cada publicação.\nexport const VERSION = %s;\nexport const DATE = "%s";\n' "$n" "$(date +%F)" > js/version.js
+sed "s/^const C = '[^']*'/const C = 'habitos-$n'/" sw.js > sw.js.tmp && cat sw.js.tmp > sw.js && rm sw.js.tmp
+git add js/version.js sw.js
