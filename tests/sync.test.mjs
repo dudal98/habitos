@@ -18,6 +18,7 @@ globalThis.fetch = async (url, o) => {
     if (b.refresh_token !== db.refresh) return res(400, { error_code: 'refresh_token_not_found' });
     db.access += 'x'; db.refresh += 'x'; return res(200, session());
   }
+  if (u.pathname === '/auth/v1/signup') return b.email === 'eu@ex.com' ? res(422, { error_code: 'user_already_exists' }) : res(200, b.email === 'semconf@ex.com' ? { id: 'u9' } : { ...session(), user: { id: 'u2', email: b.email } });
   if (u.pathname === '/auth/v1/logout') return res(204);
   if (auth !== 'Bearer ' + db.access) return res(401, {});
   if (u.pathname.endsWith('push_records')) { db.pushes++; b.items.forEach(save); db.during?.(); db.during = null; return res(204); }
@@ -81,4 +82,12 @@ test('sessão revogada volta ao login sem perder o que falta enviar', async () =
 test('sair apaga a cópia local', async () => {
   S.forget(); await Auth.logout();
   assert.equal(Object.keys(mem).filter(k => k.includes('u1') || k === 'habitos.sessao').length, 0);
+});
+test('inscrição: cria e já entra, recusa repetida e avisa se precisar confirmar', async () => {
+  await assert.rejects(Auth.signup('eu@ex.com', '12345678'), /Já existe/);
+  await assert.rejects(Auth.signup('semconf@ex.com', '12345678'), /Confirme/);
+  assert.equal(Auth.user(), null);
+  await Auth.signup('novo@ex.com', '12345678');
+  assert.equal(Auth.user().id, 'u2'); assert.equal(S.get('z'), null);
+  S.forget(); await Auth.logout();
 });

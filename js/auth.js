@@ -12,6 +12,8 @@ export const user = () => { const s = read(); return s?.uid ? { id: s.uid, email
 
 const MSG = {
   invalid_credentials: 'E-mail ou senha incorretos.', email_not_confirmed: 'Este e-mail ainda não foi confirmado.',
+  user_already_exists: 'Já existe uma conta com este e-mail. Toque em Entrar.', email_exists: 'Já existe uma conta com este e-mail. Toque em Entrar.',
+  signup_disabled: 'O cadastro de novas contas está fechado.', email_address_invalid: 'Este e-mail não é válido.', validation_failed: 'Confira o e-mail e a senha.',
   weak_password: 'Senha fraca. Use uma mais longa.', same_password: 'A nova senha precisa ser diferente da atual.',
   over_email_send_rate_limit: 'Muitos e-mails pedidos. Espere um pouco.', over_request_rate_limit: 'Muitas tentativas. Espere um pouco.',
 };
@@ -30,6 +32,11 @@ const toSession = j => ({ uid: j.user.id, email: j.user.email, access: j.access_
 
 export async function login(email, password) {
   store(toSession(await api('/auth/v1/token?grant_type=password', { body: { email, password } })));
+}
+export async function signup(email, password) {
+  const j = await api('/auth/v1/signup', { body: { email, password } });
+  if (!j?.access_token) throw new Error('Conta criada. Confirme pelo link enviado ao seu e-mail e depois entre.');
+  store(toSession(j));
 }
 export async function logout() {
   const s = read();

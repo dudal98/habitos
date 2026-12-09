@@ -274,11 +274,14 @@ function vCfg() {
 }
 
 /* ---------- Login ---------- */
-let recovery = Auth.takeRecovery(), loginMail = '';
+let recovery = Auth.takeRecovery(), loginMail = '', signing = false;
 const gate = (title, text, fields, label, extra = '') => `<div class="screen gate"><form class="login" data-login><img src="icon.svg" alt="" width="72" height="72"><h1>${title}</h1><p>${text}</p>${fields}<p class="err" id="lerr" role="alert"></p><button class="b l" type="submit">${label}</button>${extra}</form></div>`;
+const mailField = () => `<label>E-mail<input class="in" id="lmail" type="email" autocomplete="username" autocapitalize="none" required value="${esc(loginMail)}"></label>`;
 const vLogin = () => recovery?.token
   ? gate('Nova senha', 'Escolha uma senha com pelo menos 8 caracteres.', '<label>Nova senha<input class="in" id="lnew" type="password" autocomplete="new-password" minlength="8" required></label>', 'Salvar senha')
-  : gate('Hábitos', 'Entre para ver seus hábitos.', `<label>E-mail<input class="in" id="lmail" type="email" autocomplete="username" autocapitalize="none" required value="${esc(loginMail)}"></label><label>Senha<input class="in" id="lpass" type="password" autocomplete="current-password" required></label>`, 'Entrar', '<button class="link" type="button" data-a="forgot">Esqueci a senha</button>');
+  : signing
+    ? gate('Criar conta', 'Seus hábitos ficam só na sua conta.', `${mailField()}<label>Senha<input class="in" id="lpass" type="password" autocomplete="new-password" minlength="8" required placeholder="Pelo menos 8 caracteres"></label><label>Repita a senha<input class="in" id="lpass2" type="password" autocomplete="new-password" minlength="8" required></label><p class="note">Outros usuários não veem seus dados. Quem administra o app tem acesso técnico ao banco, então evite anotar informações confidenciais.</p>`, 'Criar conta', '<button class="link" type="button" data-a="signmode">Já tenho conta. Entrar</button>')
+    : gate('Hábitos', 'Entre para ver seus hábitos.', `${mailField()}<label>Senha<input class="in" id="lpass" type="password" autocomplete="current-password" required></label>`, 'Entrar', '<button class="b" type="button" data-a="signmode">Criar conta</button><button class="link" type="button" data-a="forgot">Esqueci a senha</button>');
 async function submitLogin(form) {
   const b = $('[type=submit]', form), err = $('#lerr');
   b.disabled = true; err.textContent = '';
@@ -286,7 +289,13 @@ async function submitLogin(form) {
     if (recovery?.token) {
       await Auth.setPassword($('#lnew').value, recovery.token);
       recovery = null; render(); toast('Senha trocada. Entre com a nova senha.');
-    } else { loginMail = $('#lmail').value.trim(); await Auth.login(loginMail, $('#lpass').value); }
+    } else {
+      loginMail = $('#lmail').value.trim();
+      const pass = $('#lpass').value;
+      if (!signing) await Auth.login(loginMail, pass);
+      else if (pass !== $('#lpass2').value) err.textContent = 'As senhas não são iguais.';
+      else { await Auth.signup(loginMail, pass); signing = false; }
+    }
   } catch (e) {
     err.textContent = e instanceof TypeError ? 'Sem conexão. Verifique a internet.' : e.message;
   } finally { b.disabled = false; }
@@ -404,6 +413,7 @@ const A = {
       Auth.logout(); go('#/hoje'); render();
     });
   },
+  signmode: () => { loginMail = $('#lmail').value.trim(); signing = !signing; app.innerHTML = vLogin(); $('#lmail').focus(); },
   forgot: async () => {
     const m = $('#lmail');
     loginMail = m.value.trim();

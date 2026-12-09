@@ -164,6 +164,7 @@ textarea.in{width:100%;min-height:110px;background:transparent;border-color:var(
 .login h1{margin:0;font-size:24px}
 .login p{margin:0;color:var(--mut)}
 .login .err{color:#ff9c9c;min-height:1.35em}
+.login .note{font-size:13px;text-align:left}
 .login label{width:100%;text-align:left;font-weight:500;display:grid;gap:6px}
 .login input.in{width:100%}
 .login .b{width:100%}
