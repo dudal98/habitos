@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { yearData, yearOf, inSeason } from '../js/year.js';
+import { yearData, persona, yearOf, inSeason } from '../js/year.js';
 const h = (id, o = {}) => ({ id, name: id, type: 'count', goal: 'pos', target: 1, unit: 'vez', period: 'day', sched: 'every', days: [], num: 3, start: '2026-01-01', ...o });
 test('retrospectiva', () => {
   const habits = [
@@ -13,6 +13,7 @@ test('retrospectiva', () => {
   assert.deepEqual([d.champ.h.id, d.champ.days, d.champ.sum], ['ler', 4, 37]);
   assert.deepEqual([d.run.h.id, d.run.n, d.run.unit], ['ler', 3, 'dias']);
   assert.deepEqual([d.tasks, d.notes, d.mood, d.empty], [1, 1, 60, false]);
+  assert.deepEqual([d.tops.length, d.kinds, persona(d)[1]], [1, 1, 'Passo a passo']);
   const e = yearData({ habits, todos: [], notes: [], moods: [] }, 2024, '2026-12-09');
   assert.equal(e.empty, true); assert.equal(e.champ, null); assert.equal(e.run, null); assert.equal(e.partial, false);
 });

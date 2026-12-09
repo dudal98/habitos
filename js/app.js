@@ -373,7 +373,7 @@ ${w.rows.length ? `<div class="sec">${ic('rows', 20)}<span>Hábitos</span></div>
 }
 
 /* ---------- Retrospectiva ---------- */
-let ystep = 0, yshown = '', yhide = false, yimg = null;
+let ystep = 0, yheld = 0, yshown = '', yhide = false, yimg = null;
 const yearInfo = y => yearData({
   habits: S.all('habit').map(h => ({ h, logs: S.logsOf(h) })), todos: S.all('todo').filter(t => t.done).map(t => t.doneAt || t.date),
   notes: S.all('entry').map(e => e.date), moods: S.all('habit').filter(h => h.type === 'mood').flatMap(h => S.moodLogs(h.id)),
@@ -386,10 +386,10 @@ function vYear() {
   if (y === yearOf(today())) save('habitos.ano', y);
   const list = yearSlides(d);
   ystep = Math.min(ystep, list.length - 1);
-  const key = `${y}/${ystep}`, fresh = key !== yshown, pic = JSON.stringify([d, yhide]);
-  yshown = key;
+  yshown = `${y}/${ystep}`;
+  const pic = JSON.stringify([d, yhide]);
   if (ystep === list.length - 1 && yimg?.key !== pic) Story.draw(d, yhide).then(c => { yimg = { key: pic, c, url: c.toDataURL('image/png') }; const el = $('#yimg'); if (el) el.src = yimg.url; });
-  return Story.story(list, ystep, fresh, yimg?.key === pic ? yimg.url : '', yhide);
+  return Story.story(list, ystep, yimg?.key === pic ? yimg.url : '', yhide);
 }
 
 /* ---------- Cronômetro ---------- */
@@ -534,8 +534,13 @@ const setValue = v => { const { h, set } = ctx; dlg.close(); set ? set(v) : logD
 const A = {
   go: d => { draftKey = ''; dlg.close(); go(d.to); },
   menu: () => sheet(nav()),
-  ystep: d => { ystep = Math.max(0, Math.min(yearSlides(yearInfo(yroute())).length - 1, ystep + Number(d.n))); render(); },
-  yhide: () => { yhide = !yhide; render(); },
+  ystep: (d, el) => {
+    // Segurar o dedo só pausa.
+    if (el && Date.now() - yheld > 350 && yheld) { yheld = 0; return; }
+    ystep = Math.max(0, Math.min(yearSlides(yearInfo(yroute())).length - 1, ystep + Number(d.n)));
+    render();
+  },
+  yhide: () => { yhide = !yhide; yshown = ''; render(); },
   yshare: async () => {
     if (!yimg) return;
     const blob = await new Promise(ok => yimg.c.toBlob(ok, 'image/png')), file = new File([blob], `meu-${yroute()}.png`, { type: 'image/png' });
@@ -843,11 +848,14 @@ function render() {
   }
   L.setOff(S.daysOff());
   const [r, ...args] = route(), top = $('main')?.scrollTop ?? 0, same = lastHash === location.hash;
+  // Uma sincronização não recomeça a animação da tela.
+  if (r === 'ano' && $('.story') && yshown === `${yroute()}/${ystep}`) return;
   const html = VIEWS[r]?.(...args);
   if (html == null) { lastHash = null; location.replace('#/hoje'); return; }
   app.innerHTML = html;
   $('main').scrollTop = same ? top : r === 'calendario' ? 400 : 0;
   lastHash = location.hash;
+  if (r === 'ano') Story.countUp(app);
 }
 addEventListener('hashchange', () => {
   dlg.close();
@@ -879,6 +887,10 @@ document.addEventListener('mousedown', e => {
   }
   else document.execCommand(b.dataset.fmt, false, b.dataset.v || null);
 });
+document.addEventListener('pointerdown', e => { yheld = e.target.matches('.yprev, .ynext') ? Date.now() : 0; $('.story')?.classList.toggle('hold', !!yheld); });
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => $('.story')?.classList.remove('hold'));
+document.addEventListener('animationend', e => { if (e.animationName === 'yfill') A.ystep({ n: 1 }); });
+document.addEventListener('contextmenu', e => { if (e.target.matches('.yprev, .ynext')) e.preventDefault(); });
 document.addEventListener('keydown', e => {
   if (route()[0] === 'ano' && $('.story') && ['ArrowLeft', 'ArrowRight'].includes(e.key)) return A.ystep({ n: e.key === 'ArrowLeft' ? -1 : 1 });
   if (e.key !== 'Enter' && e.key !== ' ') return;
@@ -921,7 +933,7 @@ document.addEventListener('touchend', e => { if (tx == null) return; const dx = 
 const editing = () => ['novo', 'form', 'editar', 'tarefa', 'entrada', 'novogrupo', 'editargrupo'].includes(route()[0]);
 S.onChange(why => {
   if (why === 'status') { document.querySelectorAll('.sync').forEach(x => (x.textContent = syncText())); if (S.status.state === 'ok') shareMedals(); }
-  else if (why === 'auth') { Push.check().catch(() => {}); draftKey = ''; dlg.close(); render(); }
+  else if (why === 'auth') { yshown = ''; Push.check().catch(() => {}); draftKey = ''; dlg.close(); render(); }
   else if (why === 'local' || !editing()) render();
   if (why !== 'status' && Auth.user()) { L.setOff(S.daysOff()); checkMedals(why === 'local'); }
 });
