@@ -127,7 +127,7 @@ create or replace function public.push_cheer() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   perform public.push_send(new.to_id, (select jsonb_build_object('title', p.name || ' ' || new.emoji, 'tag', 'cheer:' || new.team_id || new.from_id || new.emoji, 'url', '#/grupo/' || t.id,
-    'body', case new.emoji when '👉' then 'Cutucou você' when '👏' then 'Mandou parabéns' when '🔥' then 'Disse que você está voando' when '💪' then 'Mandou força' else 'Reagiu a você' end || ' em ' || t.name)
+    'body', case when new.msg <> '' then '“' || new.msg || '”' else case new.emoji when '👉' then 'Cutucou você' when '👏' then 'Mandou parabéns' when '🔥' then 'Disse que você está voando' when '💪' then 'Mandou força' else 'Reagiu a você' end end || ' em ' || t.name)
     from public.profiles p, public.teams t where p.user_id = new.from_id and t.id = new.team_id));
   return null;
 exception when others then return null;

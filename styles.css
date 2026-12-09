@@ -221,9 +221,9 @@ textarea.in{width:100%;min-height:110px;background:transparent;border-color:var(
 .cheers button{background:var(--btn);border-radius:12px;padding:14px 8px;font-size:14px}
 .cheers button:disabled{opacity:.5}
 .cheers b{display:block;font-size:34px;line-height:1.3}
-.cheers.own{grid-template-columns:repeat(4,1fr)}
-.cheers.own button{padding:8px 4px;font-size:12px}
+.cheers.own button{padding:8px;font-size:14px;overflow-wrap:anywhere}
 .cheers.own b{font-size:28px}
+#emomsg{width:100%}
 .in.emo{width:100%;text-align:center;font-size:40px;min-height:76px}
 .emos{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
 .emos button{font-size:24px;min-height:44px;border-radius:8px;background:var(--btn)}
@@ -369,8 +369,10 @@ dialog::backdrop{background:#000a}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 .sq.hov{display:none}
 @media(hover:hover){button:hover{filter:brightness(1.12)}.chips{flex-wrap:wrap;overflow:visible}}
-@media(max-width:899px){body:has(.screen>.foot) #ver{display:none}}
+@media(max-width:899px){#ver{display:none}}
+.cfgver{display:block;margin:16px auto}
 @media(min-width:900px){
+  .cfgver{display:none}
   #ver{left:16px;background:none}
   #notes{left:auto;width:360px;right:20px;bottom:96px}
   #app{display:flex}

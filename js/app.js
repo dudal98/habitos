@@ -108,7 +108,7 @@ function vToday() {
   const alert = news() ? `<button class="alert" data-a="go" data-to="#/amigos">${ic('people', 20)}<span>${news() === 1 ? '1 convite esperando' : news() + ' convites esperando'}</span>${ic('right', 18)}</button>` : '';
   const teamSec = section('team', 'people', 'Metas do grupo', teams.map(teamRow).join(''), teams.filter(t => !L.teamView(t, sel, Social.me()?.id).done).length, teams.length);
   const rest = L.isOff(sel) ? `<div class="alert off">${ic('rest', 20)}<span>Dia de folga. Nada conta contra sua sequência.</span><button data-a="unrest">Remover</button></div>` : '';
-  const ch = Social.cheers(), cheer = ch.length ? `<button class="alert" data-a="cheers">${ic('smile', 20)}<span>${[...new Set(ch.map(c => c.emoji))].map(esc).join(' ')} ${ch.length === 1 ? `${esc(ch[0].name)} reagiu a você` : `${ch.length} reações para você`}</span>${ic('right', 18)}</button>` : '';
+  const ch = Social.cheers(), cheer = ch.length ? `<button class="alert" data-a="cheers">${ic('smile', 20)}<span>${[...new Set(ch.map(c => c.emoji))].map(esc).join(' ')} ${ch.length === 1 ? (ch[0].msg ? `${esc(ch[0].name)}: ${esc(ch[0].msg)}` : `${esc(ch[0].name)} reagiu a você`) : `${ch.length} reações para você`}</span>${ic('right', 18)}</button>` : '';
   const recap = sel === td && L.dow(td) < 2 && local('habitos.semana', '') !== lastWeek() && weekData(lastWeek()).rate != null ? `<button class="alert" data-a="go" data-to="#/semana">${ic('week', 20)}<span>O resumo da sua semana está pronto</span>${ic('right', 18)}</button>` : '';
   const body = alert + cheer + recap + rest + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
     groups.map(([k, t, f]) => { const g = due.filter(f); return section(k, k === 'quit' ? 'ban' : 'rows', t, g.map(habitRow).join(''), g.filter(h => !L.isDone(h, S.logsOf(h), sel)).length, g.length); }).join('') + teamSec + section('later', 'rows', 'Hábitos que começaram depois', later.map(habitRow).join(''), later.length, later.length);
@@ -389,7 +389,7 @@ const NOPUSH = {
 };
 const vPush = () => { const no = Push.obstacle(); return no ? `<p class="hint">${NOPUSH[no]}</p>` : `<p class="hint">${Push.isOn() ? 'Ligados neste aparelho. Escolha o horário em cada hábito, no campo Lembrete. Tarefas com horário avisam sozinhas.' : 'Receba um aviso na hora dos seus hábitos e tarefas, mesmo com o app fechado.'}</p><div class="foot in-page"><button class="b ${Push.isOn() ? '' : 'l'}" data-a="${Push.isOn() ? 'pushoff' : 'pushon'}">${ic('bell', 20)}${Push.isOn() ? 'Desligar lembretes' : 'Ligar lembretes'}</button>${Push.isOn() ? '<button class="b l" data-a="pushtest">Enviar teste</button>' : ''}</div>`; };
 function vCfg() {
-  return page({ title: 'Configurações', body: `<div class="sec">${ic('redo', 20)}<span>Sua conta</span></div><p class="hint">Conectado como <b>${esc(Auth.user().email)}</b><br><span class="sync">${esc(syncText())}</span></p><div class="foot in-page"><button class="b" data-a="profile">Meu perfil</button><button class="b red" data-a="logout">Sair</button><button class="b l" data-a="syncnow">Sincronizar agora</button></div>${REMINDERS ? `<div class="sec">${ic('bell', 20)}<span>Lembretes</span></div>${vPush()}` : ''}<div class="sec">${ic('box', 20)}<span>Cópia de segurança</span></div><div class="foot in-page"><button class="b" data-a="import">Importar</button><button class="b" data-a="export">Exportar</button></div>` });
+  return page({ title: 'Configurações', body: `<div class="sec">${ic('redo', 20)}<span>Sua conta</span></div><p class="hint">Conectado como <b>${esc(Auth.user().email)}</b><br><span class="sync">${esc(syncText())}</span></p><div class="foot in-page"><button class="b" data-a="profile">Meu perfil</button><button class="b red" data-a="logout">Sair</button><button class="b l" data-a="syncnow">Sincronizar agora</button></div>${REMINDERS ? `<div class="sec">${ic('bell', 20)}<span>Lembretes</span></div>${vPush()}` : ''}<div class="sec">${ic('box', 20)}<span>Cópia de segurança</span></div><div class="foot in-page"><button class="b" data-a="import">Importar</button><button class="b" data-a="export">Exportar</button></div><button class="link cfgver" data-a="version">Versão ${VERSION}</button>` });
 }
 
 /* ---------- Login ---------- */
@@ -779,17 +779,18 @@ const A = {
   pushoff: async (d, el) => { el.disabled = true; await attempt(() => Push.disable(), 'Lembretes desligados'); render(); },
   opennote: (d, el) => { el.parentNode.remove(); draftKey = ''; go(d.to); },
   closenote: (d, el) => el.parentNode.remove(),
-  react: d => { const t = Social.team(d.t), m = t?.members.find(x => x.id === d.id); if (m) sheet(F.reactBody(t, m, myEmojis())); },
-  newcheer: d => { const t = Social.team(d.t), m = t?.members.find(x => x.id === d.id); if (m) { sheet(F.newCheerBody(t, m)); if (matchMedia('(hover:hover)').matches) $('#emo').focus(); } },
+  react: d => { const t = Social.team(d.t), m = t?.members.find(x => x.id === d.id); if (m) sheet(F.reactBody(t, m, myCheers())); },
+  newcheer: d => { const t = Social.team(d.t), m = t?.members.find(x => x.id === d.id); if (m) { sheet(F.newCheerBody(t, m, d.e)); if (matchMedia('(hover:hover)').matches) $(d.e ? '#emomsg' : '#emo').focus(); } },
   pickemo: d => { $('#emo').value = d.e; },
   sendcheer: async (d, el) => {
-    const e = $('#emo').value.trim();
+    const e = $('#emo').value.trim(), m = $('#emomsg').value.trim();
     if (!L.isEmoji(e)) return toast('Escolha um emoji só');
+    if (!m) { $('#emomsg').focus(); return toast('Escreva uma mensagem curta'); }
     if (Social.cheered(d.t, d.id, e)) return toast('Você já mandou essa hoje');
-    if (!F.CHEERS.some(x => x[0] === e)) save('habitos.reacoes', [e, ...myEmojis().filter(x => x !== e)].slice(0, 8));
-    await A.cheer({ ...d, e }, el);
+    save('habitos.reacoes', [[e, m], ...myCheers().filter(x => x[0] !== e)].slice(0, 8));
+    await A.cheer({ ...d, e, m }, el);
   },
-  cheer: async (d, el) => { el.disabled = true; if (await attempt(() => Social.act('send_cheer', { p_team: d.t, p_to: d.id, p_emoji: d.e }), d.e === '👉' ? 'Cutucada enviada' : 'Reação enviada')) dlg.close(); else el.disabled = false; },
+  cheer: async (d, el) => { el.disabled = true; if (await attempt(() => Social.act('send_cheer', { p_team: d.t, p_to: d.id, p_emoji: d.e, ...(d.m && { p_msg: d.m }) }), d.e === '👉' ? 'Cutucada enviada' : 'Reação enviada')) dlg.close(); else el.disabled = false; },
   cheers: () => { sheet(F.cheersBody(Social.cheers())); Social.act('see_cheers').catch(() => {}); },
   gtoday: d => { sel = today(); teamSheet(Social.team(d.id)); },
   gtick: d => teamSheet(Social.team(d.id)),
@@ -891,7 +892,8 @@ S.onChange(why => {
 });
 Push.onChange(() => { if (Auth.user() && route()[0] === 'config') render(); });
 Photos.onChange(() => { if (Auth.user() && route()[0] === 'habito' && W.tab() === 'fotos') render(); });
-const myEmojis = () => { const l = local('habitos.reacoes', []); return Array.isArray(l) ? l.filter(L.isEmoji) : []; };
+// Antes da mensagem, a lista guardava só o emoji.
+const myCheers = () => { const l = local('habitos.reacoes', []); return Array.isArray(l) ? l.map(x => (Array.isArray(x) ? [x[0], String(x[1] ?? '')] : [x, ''])).filter(x => L.isEmoji(x[0])) : []; };
 // Avisos no canto da tela.
 Social.onNews(list => {
   const box = $('#notes'), extra = list.length - 4;

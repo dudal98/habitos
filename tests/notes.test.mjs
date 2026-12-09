@@ -25,3 +25,7 @@ test('avisos: cutucada, progresso, meta, entrada e amizade', () => {
   const s0 = base(), s1 = base(); s0.teams[0].mode = s1.teams[0].mode = 'sum'; s1.teams[0].members[1].progress[D] = 2;
   assert.deepEqual(texts(s0, s1), ['✅ Ana registrou progresso em Academia', '🎉 Academia cumpriu a meta do grupo']);
 });
+test('reação com mensagem', () => {
+  const b = base(); b.cheers = [{ team: 'g', teamName: 'Academia', from: 'ana', name: 'Ana', emoji: '🦄', msg: 'Bora!', day: D }];
+  assert.equal(changes(base(), b, D)[0].text, '“Bora!” em Academia');
+});

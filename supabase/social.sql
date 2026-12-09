@@ -73,6 +73,8 @@ create table if not exists public.cheers (
 -- Qualquer emoji, mas só emoji.
 alter table public.cheers drop constraint if exists cheers_emoji_check;
 alter table public.cheers add constraint cheers_emoji_check check (emoji ~ '^[‍⃣←-⯿〰〽㊗㊙️\U0001f000-\U0001faff\U000e0020-\U000e007f]{1,16}$');
+-- Mensagem curta de quem criou a própria reação.
+alter table public.cheers add column if not exists msg text not null default '' check (length(msg) <= 40);
 create index if not exists cheers_to on public.cheers (to_id) where not seen;
 
 alter table public.cheers enable row level security;
@@ -117,7 +119,7 @@ language sql stable security definer set search_path = '' as $$
     -- Só a versão de cada foto; o app baixa as que mudaram com get_photos.
     'photos', coalesce((select jsonb_object_agg(user_id, left(md5(photo), 8)) from public.profiles where photo is not null and user_id in (select public.photo_ids())), '{}'),
     'cheers', coalesce((
-      select jsonb_agg(jsonb_build_object('team', t.id, 'teamName', t.name, 'from', p.user_id, 'name', p.name, 'emoji', c.emoji, 'day', c.day) order by c.created_at desc)
+      select jsonb_agg(jsonb_build_object('team', t.id, 'teamName', t.name, 'from', p.user_id, 'name', p.name, 'emoji', c.emoji, 'msg', c.msg, 'day', c.day) order by c.created_at desc)
       from public.cheers c join public.teams t on t.id = c.team_id join public.profiles p on p.user_id = c.from_id
       where c.to_id = auth.uid() and not c.seen and c.created_at > now() - interval '14 days'), '[]'),
     'cheered', coalesce((
@@ -258,13 +260,14 @@ begin
 end $$;
 
 -- Uma reação de cada tipo por dia, só entre quem participa do grupo.
-create or replace function public.send_cheer(p_team uuid, p_to uuid, p_emoji text) returns void
+drop function if exists public.send_cheer(uuid, uuid, text);
+create or replace function public.send_cheer(p_team uuid, p_to uuid, p_emoji text, p_msg text default '') returns void
 language plpgsql security definer set search_path = '' as $$
 begin
   if p_to = auth.uid() or (select count(*) from public.team_members where team_id = p_team and user_id in (auth.uid(), p_to) and joined) <> 2 then raise exception 'Só dá para reagir a quem está no mesmo grupo.'; end if;
   if coalesce(p_emoji, '') !~ '^[‍⃣←-⯿〰〽㊗㊙️\U0001f000-\U0001faff\U000e0020-\U000e007f]{1,16}$' then raise exception 'Escolha um emoji.'; end if;
   if (select count(*) from public.cheers where from_id = auth.uid() and to_id = p_to and created_at > now() - interval '1 day') >= 10 then raise exception 'Você já mandou 10 reações para essa pessoa hoje.'; end if;
-  insert into public.cheers (team_id, from_id, to_id, emoji) values (p_team, auth.uid(), p_to, p_emoji) on conflict do nothing;
+  insert into public.cheers (team_id, from_id, to_id, emoji, msg) values (p_team, auth.uid(), p_to, p_emoji, left(btrim(regexp_replace(coalesce(p_msg, ''), '[[:cntrl:]]+', ' ', 'g')), 40)) on conflict do nothing;
 end $$;
 
 create or replace function public.see_cheers() returns void
@@ -277,8 +280,8 @@ language sql security definer set search_path = '' as $$
 $$;
 revoke all on function public.set_medals(int) from public, anon;
 grant execute on function public.set_medals(int) to authenticated;
-revoke all on function public.send_cheer(uuid, uuid, text), public.see_cheers() from public, anon;
-grant execute on function public.send_cheer(uuid, uuid, text), public.see_cheers() to authenticated;
+revoke all on function public.send_cheer(uuid, uuid, text, text), public.see_cheers() from public, anon;
+grant execute on function public.send_cheer(uuid, uuid, text, text), public.see_cheers() to authenticated;
 
 revoke all on function public.photo_ids() from public, anon, authenticated;
 revoke all on function public.get_photos(uuid[]), public.set_photo(text) from public, anon;

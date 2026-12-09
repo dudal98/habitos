@@ -61,12 +61,14 @@ begin
   begin perform public.send_cheer(t, b, '👏'); bad := bad || ' reagiu-a-si'; exception when raise_exception then null; end;
   begin perform public.send_cheer(t, a, '<b>'); bad := bad || ' reacao-html'; exception when raise_exception then null; end;
   begin perform public.send_cheer(t, a, '👏oi'); bad := bad || ' reacao-texto'; exception when raise_exception then null; end;
-  perform public.send_cheer(t, a, '👨‍👩‍👧‍👦'); perform public.send_cheer(t, a, '❤️'); perform public.send_cheer(t, a, '🦄'); perform public.send_cheer(t, a, '🇧🇷');
+  perform public.send_cheer(t, a, '👨‍👩‍👧‍👦'); perform public.send_cheer(t, a, '❤️'); perform public.send_cheer(t, a, '🦄', E' Bora
+treinar ' || repeat('x', 60)); perform public.send_cheer(t, a, '🇧🇷');
   begin perform public.send_cheer(t, a, 'oi'); bad := bad || ' reacao-invalida'; exception when raise_exception then null; end;
   s := public.social_state();
   if jsonb_array_length(s->'cheered') <> 5 or s->'cheers' <> '[]' then bad := bad || ' reacao-enviada'; end if;
   perform public.see_cheers();
   perform set_config('request.jwt.claims', json_build_object('sub', a)::text, true);
+  if not exists (select 1 from jsonb_array_elements(public.social_state()->'cheers') x where x->>'emoji' = '🦄' and x->>'msg' like 'Bora treinar xx%' and length(x->>'msg') = 40) or not exists (select 1 from jsonb_array_elements(public.social_state()->'cheers') x where x->>'emoji' = '👏' and x->>'msg' = '') then bad := bad || ' mensagem'; end if;
   if public.social_state()->'cheers'->0->>'name' is distinct from 'Bia' then bad := bad || ' reacao-nao-chega'; end if;
   perform public.see_cheers();
   if public.social_state()->'cheers' <> '[]' then bad := bad || ' reacao-nao-some'; end if;
