@@ -80,6 +80,31 @@ export function streak(h, logs, today) {
   return n;
 }
 
+// Maior sequência de todos os tempos.
+export function bestStreak(h, logs, today) {
+  let run = 0, best = 0;
+  const weekly = weeklyCount(h);
+  for (let d = weekly ? weekStart(h.start) : h.start; d <= today;) {
+    const e = weekly ? addDays(d, 6) : bounds(h, d)[1];
+    let ok;
+    if (weekly) {
+      const need = Math.floor(h.num * worked(d, e) / 7), did = daysDone(h, logs, d);
+      ok = did >= h.num || (need > 0 && did >= need) ? true : need ? false : null;
+    } else if (!isDue(h, d)) ok = null;
+    else { ok = onLeave(h, logs, d); if (ok === undefined) ok = isDone(h, logs, d); }
+    if (ok) best = Math.max(best, ++run); else if (ok === false && (e < today || h.goal === 'neg' || h.type === 'quit')) run = 0;
+    d = addDays(e, 1);
+  }
+  return best;
+}
+// Medalhas: bronze, prata, ouro e troféu.
+export function medals(h, logs, today) {
+  const p = weeklyCount(h) ? 'week' : periodOf(h), some = p === 'day' && (h.sched === 'days' || h.sched === 'mdays');
+  const tiers = p === 'week' ? [4, 12, 26, 52] : p === 'month' || (some && h.sched === 'mdays') ? [3, 6, 12, 24] : [7, 30, 100, 365];
+  const best = bestStreak(h, logs, today), unit = some ? ['vez', 'vezes'] : { day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'] }[p];
+  return { best, tiers, unit, won: tiers.filter(t => best >= t).length };
+}
+
 // Taxa de 0 a 1 no intervalo, ou null quando não há nada a medir.
 export function rate(h, logs, from, to, today) {
   const a = from > h.start ? from : h.start, b = to < today ? to : today;

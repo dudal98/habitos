@@ -32,7 +32,7 @@ const btn = (a, icon, label, cls = 'sq', data = '') => `<button class="${cls}" d
 const back = to => btn('go', 'left', 'Voltar', 'sq', `data-to="${to}"`);
 const burger = `<button class="sq burger" data-a="menu" aria-label="Menu">${ic('menu')}</button>`;
 const dots = (a, data = '') => `<button class="round" data-a="${a}" ${data} aria-label="Mais opções"><i>${ic('dots', 20)}</i></button>`;
-const NAV = [['hoje', 'list', 'Hoje'], ['calendario', 'cal', 'Calendário'], ['diario', 'book', 'Diário'], ['relatorios', 'chart', 'Relatórios'], ['amigos', 'people', 'Amigos e grupos'], ['cronometro', 'timer', 'Cronômetro'], ['arquivados', 'box', 'Arquivados'], ['config', 'gear', 'Configurações']];
+const NAV = [['hoje', 'list', 'Hoje'], ['calendario', 'cal', 'Calendário'], ['diario', 'book', 'Diário'], ['relatorios', 'chart', 'Relatórios'], ['conquistas', 'medal', 'Conquistas'], ['amigos', 'people', 'Amigos e grupos'], ['cronometro', 'timer', 'Cronômetro'], ['arquivados', 'box', 'Arquivados'], ['config', 'gear', 'Configurações']];
 const news = () => Social.requests().length + Social.invites().length;
 const syncText = () => S.status.msg || 'Conectado';
 const myPhoto = () => Social.photo(Auth.user()?.id);
@@ -170,6 +170,23 @@ function moodHistory(h) {
   const dist = [...MOODS].reverse().map(([n, e, t]) => { const k = month.filter(m => moodOf(m.value)[0] === n).length; return `<div><span>${e} ${t}</span><span>${k} (${month.length ? Math.round(k / month.length * 100) : 0}%)</span></div>`; }).join('');
   return `<div class="dist">${dist}</div>${logs.length ? `<div class="sec">${ic('rows', 20)}<span>Últimos registros</span></div><div class="list">${logs.slice(0, 20).map(moodRow).join('')}</div>` : ''}`;
 }
+/* ---------- Conquistas ---------- */
+const MEDAL = ['🥉', '🥈', '🥇', '🏆'], MNAME = ['a medalha de bronze', 'a medalha de prata', 'a medalha de ouro', 'o troféu'];
+const runText = (n, m) => `${num(n)} ${m.unit[n === 1 ? 0 : 1]}`;
+const medalRow = m => `<div class="medals">${m.tiers.map((t, i) => `<span class="${i < m.won ? 'won' : ''}" title="${runText(t, m)} em sequência"><b>${MEDAL[i]}</b>${num(t)}</span>`).join('')}</div>`;
+const nextMedal = m => (m.won < m.tiers.length ? `Próxima medalha com ${runText(m.tiers[m.won], m)} em sequência` : 'Você ganhou todas as medalhas');
+function vMedals() {
+  const rows = habits().map(h => [h, L.medals(h, S.logsOf(h), today())]), won = rows.reduce((n, [, m]) => n + m.won, 0);
+  return page({ title: 'Conquistas', body: rows.length ? `<div class="big"><b>${num(won)}</b><span>${won === 1 ? 'medalha conquistada' : 'medalhas conquistadas'}</span></div>${rows.sort((a, b) => b[1].won - a[1].won || b[1].best - a[1].best).map(([h, m]) => `<div class="card team" tabindex="0" role="link" data-a="go" data-to="#/habito/${esc(h.id)}" style="--c:${hex(h.color)}"><div class="tt"><span class="pill">${esc(h.name)}</span><span>recorde: ${runText(m.best, m)}</span></div>${medalRow(m)}<p>${nextMedal(m)}</p></div>`).join('')}` : '<div class="empty"><b>Nenhum hábito ainda</b>Crie um hábito para ganhar medalhas</div>' });
+}
+// Comemora medalhas ganhas agora, neste aparelho.
+function checkMedals(local) {
+  const key = 'habitos.medalhas.' + Auth.user().id, old = JSON.parse(localStorage.getItem(key) ?? 'null'), cur = {};
+  let hit = null;
+  for (const h of habits()) { const m = L.medals(h, S.logsOf(h), today()); cur[h.id] = Math.max(m.won, old?.[h.id] ?? 0); if (local && old && m.won > (old[h.id] ?? m.won)) hit = [h, m]; }
+  save(key, cur);
+  if (hit) { const [h, m] = hit; sheet(`<div class="win">${MEDAL[m.won - 1]}</div><h2>Você ganhou ${MNAME[m.won - 1]}!</h2><p><b>${esc(h.name)}</b>: ${runText(m.tiers[m.won - 1], m)} em sequência</p><button class="b l" data-a="close">Continuar</button>`); }
+}
 const pct = r => (r == null ? '–' : Math.round(r * 100) + '%');
 function vHabit(id) {
   const h = S.get(id);
@@ -182,7 +199,7 @@ function vHabit(id) {
   const show = d => (h.type === 'quit' ? 'Recaída' : `${num(l[d])} ${unitOf(h.unit, l[d])}`);
   return page({
     col: h.color, left: back('#/hoje'), title: `${esc(h.name)}<small>${goalText(h)}</small>`, right: dots('hmenu', `data-id="${esc(id)}"`),
-    body: `<div class="stats">${stats.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</div>
+    body: `<div class="stats">${stats.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</div>${medalRow(L.medals(h, l, td))}
 <div style="--c:${hex(h.color)}"><div class="seg">${btn('hm', 'left', 'Mês anterior', '', 'data-n="-1"')}<span>${MESES[+hmonth.slice(5, 7) - 1]} ${hmonth.slice(0, 4)}</span>${btn('hm', 'right', 'Próximo mês', '', 'data-n="1"')}</div>${monthGrid(h, l, hmonth, h.type !== 'quit')}</div>
 ${h.type === 'quit' ? '' : `<p class="hint">Dia escolhido: <b>${sel === td ? 'hoje' : dm(sel)}</b>. Toque em outro dia para mudar.</p>`}
 ${h.type === 'mood' ? moodHistory(h) : hist.length ? `<div class="sec">${ic('rows', 20)}<span>Últimos registros</span></div><div class="list">${hist.map(d => `<div class="row"><span class="t">${dm(d)}</span><span>${show(d)}</span></div>`).join('')}</div>` : ''}`,
@@ -606,7 +623,7 @@ const A = {
     await S.syncNow();
     const n = S.pending() + Social.pending();
     ask('Sair da conta?', n ? `${n} mudanças ainda não foram enviadas e serão perdidas neste aparelho. Conecte à internet antes de sair.` : 'A cópia deste aparelho será apagada. Seus hábitos continuam salvos na sua conta.', 'Sair', () => {
-      S.forget(); Social.forget(); localStorage.removeItem('habitos.timer'); tm = { start: 0, acc: 0, habit: '' }; draft = null; draftKey = ''; jf = { q: '', label: '', kind: '' };
+      localStorage.removeItem('habitos.medalhas.' + Auth.user().id); S.forget(); Social.forget(); localStorage.removeItem('habitos.timer'); tm = { start: 0, acc: 0, habit: '' }; draft = null; draftKey = ''; jf = { q: '', label: '', kind: '' };
       Auth.logout(); go('#/hoje'); render();
     });
   },
@@ -678,7 +695,7 @@ const A = {
 };
 
 /* ---------- Rotas e eventos ---------- */
-const VIEWS = { hoje: vToday, novo: vNew, form: () => vForm(), editar: vForm, habito: vHabit, tarefa: vTodo, diario: vJournal, entrada: vEntry, calendario: vCal, relatorios: vRep, cronometro: vTimer, arquivados: vArch, config: vCfg, amigos: vFriends, grupo: vTeam, novogrupo: () => vTeamForm(), editargrupo: vTeamForm };
+const VIEWS = { hoje: vToday, novo: vNew, form: () => vForm(), editar: vForm, habito: vHabit, tarefa: vTodo, diario: vJournal, entrada: vEntry, calendario: vCal, relatorios: vRep, conquistas: vMedals, cronometro: vTimer, arquivados: vArch, config: vCfg, amigos: vFriends, grupo: vTeam, novogrupo: () => vTeamForm(), editargrupo: vTeamForm };
 let lastHash = null;
 function render() {
   if (recovery?.token || !Auth.user()) {
@@ -765,6 +782,7 @@ S.onChange(why => {
   if (why === 'status') document.querySelectorAll('.sync').forEach(x => (x.textContent = syncText()));
   else if (why === 'auth') { draftKey = ''; dlg.close(); render(); }
   else if (why === 'local' || !editing()) render();
+  if (why !== 'status' && Auth.user()) { L.setOff(S.daysOff()); checkMedals(why === 'local'); }
 });
 Social.onChange(err => {
   if (err) toast(err.message);
@@ -782,6 +800,7 @@ addEventListener('online', () => S.syncNow());
 setInterval(() => { if (!document.hidden) wake(); }, 60000);
 $('#ver').textContent = 'v' + VERSION;
 render();
+if (Auth.user()) checkMedals(false);
 if (recovery?.error) { recovery = null; toast('Esse link expirou. Peça um novo em Esqueci a senha.'); }
 S.syncNow();
 Social.refresh();

@@ -102,3 +102,11 @@ test('folga não quebra nem soma na sequência', () => {
     assert.equal(L.streak(km, { '2026-12-03': 5 }, T), 0);
   } finally { L.setOff([]); }
 });
+test('maior sequência e medalhas', () => {
+  const l = Object.fromEntries(L.range('2026-11-01', '2026-11-09').map(d => [d, 1]));
+  assert.equal(L.bestStreak(h(), l, T), 9);
+  assert.equal(L.medals(h(), l, T).won, 1);
+  assert.equal(L.bestStreak(h({ sched: 'days', days: [0] }), { '2026-11-01': 1, '2026-11-08': 1, '2026-11-22': 1 }, T), 2);
+  assert.equal(L.bestStreak(h({ period: 'week', target: 2 }), { '2026-11-01': 2, '2026-11-09': 2 }, T), 2);
+  assert.equal(L.bestStreak(h({ sched: 'num', num: 1 }), { '2026-11-02': 1, '2026-11-09': 1, '2026-11-30': 1 }, T), 2);
+});
