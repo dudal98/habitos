@@ -34,6 +34,7 @@ export const team = id => state.teams.find(t => t.id === id && t.joined) ?? null
 export const cheers = () => state.cheers;
 export const canCheer = () => state.cheered != null;
 export const cheered = (id, to, emoji) => !!state.cheered?.some(c => c.team === id && c.to === to && c.emoji === emoji);
+export const sentTo = (id, to) => (state.cheered ?? []).filter(c => c.team === id && c.to === to).map(c => c.emoji);
 export const pending = () => Object.keys(queue).length;
 export function forget() { const u = uid; open(null); if (u) localStorage.removeItem(key(u)); }
 

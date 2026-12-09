@@ -114,3 +114,7 @@ test('comparação de humor', () => {
   assert.equal(L.contrast([[80, true], [70, true], [40, false], [40, false], [40, false]]), null);
   assert.deepEqual(L.contrast([[80, true], [70, true], [60, true], [40, false], [50, false], [60, false]]), { yes: 70, no: 50, diff: 20 });
 });
+test('emoji personalizado', () => {
+  for (const e of ['🦄', '❤️', '👨‍👩‍👧‍👦', '🇧🇷', '👍🏽', '⚡', '🫡']) assert.ok(L.isEmoji(e), e);
+  for (const e of ['', 'oi', '👏oi', '<b>', '🦄🦄', '1', '→', null]) assert.ok(!L.isEmoji(e), String(e));
+});

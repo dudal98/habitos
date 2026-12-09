@@ -1,5 +1,5 @@
 // Avisos no canto da tela: o que mudou nos grupos e amizades desde a última atualização.
-import { teamView } from './logic.js';
+import { teamView, isEmoji } from './logic.js';
 const CHEER = { '👏': 'mandou parabéns', '🔥': 'disse que você está voando', '💪': 'mandou força', '👉': 'cutucou você' };
 const sum = m => Object.values(m?.progress ?? {}).reduce((a, b) => a + Number(b), 0);
 
@@ -8,7 +8,7 @@ export function changes(a, b, today) {
   const me = b.me?.id, out = [];
   if (!me || a.me?.id !== me) return out;
   const k = c => [c.team, c.from, c.emoji, c.day].join('|'), had = new Set((a.cheers ?? []).map(k));
-  for (const c of b.cheers ?? []) if (!had.has(k(c)) && Object.hasOwn(CHEER, c.emoji)) out.push({ icon: c.emoji, who: c.from, name: c.name, text: `${CHEER[c.emoji]} em ${c.teamName}`, to: '#/grupo/' + c.team });
+  for (const c of b.cheers ?? []) if (!had.has(k(c)) && isEmoji(c.emoji)) out.push({ icon: c.emoji, who: c.from, name: c.name, text: `${CHEER[c.emoji] ?? 'reagiu a você'} em ${c.teamName}`, to: '#/grupo/' + c.team });
   for (const f of b.friends) {
     const old = a.friends.find(x => x.id === f.id);
     if (!f.accepted && !f.mine && !old) out.push({ icon: '👋', who: f.id, name: f.name, text: 'quer ser seu amigo no app', to: '#/amigos' });

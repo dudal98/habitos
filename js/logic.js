@@ -199,3 +199,7 @@ export function contrast(list) {
   const mean = v => v.reduce((s, x) => s + x, 0) / v.length, yes = mean(a), no = mean(b);
   return { yes, no, diff: yes - no };
 }
+
+// Um único emoji (bandeiras e famílias contam como um).
+const EMOJI = /^[\u200d\u20e3\u2190-\u2bff\u3030\u303d\u3297\u3299\ufe0f\u{1f000}-\u{1faff}\u{e0020}-\u{e007f}]{1,16}$/u;
+export const isEmoji = s => typeof s === 'string' && EMOJI.test(s) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s) && [...new Intl.Segmenter('pt-BR').segment(s)].length === 1;

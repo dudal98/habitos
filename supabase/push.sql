@@ -119,6 +119,7 @@ begin
     if found then perform public.push_send(d.user_id, jsonb_build_object('title', d.title, 'body', d.body, 'url', d.url, 'tag', d.key)); end if;
   end loop;
   delete from public.push_sent where day < to_char(now() - interval '3 days', 'YYYY-MM-DD');
+  delete from cron.job_run_details where end_time < now() - interval '2 days';
 end $$;
 
 -- Reação no grupo também avisa. Falha no aviso não impede a reação.
@@ -126,7 +127,7 @@ create or replace function public.push_cheer() returns trigger
 language plpgsql security definer set search_path = '' as $$
 begin
   perform public.push_send(new.to_id, (select jsonb_build_object('title', p.name || ' ' || new.emoji, 'tag', 'cheer:' || new.team_id || new.from_id || new.emoji, 'url', '#/grupo/' || t.id,
-    'body', case new.emoji when '👉' then 'Cutucou você' when '👏' then 'Mandou parabéns' when '🔥' then 'Disse que você está voando' else 'Mandou força' end || ' em ' || t.name)
+    'body', case new.emoji when '👉' then 'Cutucou você' when '👏' then 'Mandou parabéns' when '🔥' then 'Disse que você está voando' when '💪' then 'Mandou força' else 'Reagiu a você' end || ' em ' || t.name)
     from public.profiles p, public.teams t where p.user_id = new.from_id and t.id = new.team_id));
   return null;
 exception when others then return null;

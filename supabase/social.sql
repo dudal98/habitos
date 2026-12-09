@@ -63,13 +63,16 @@ create table if not exists public.cheers (
   from_id    uuid not null,
   to_id      uuid not null check (to_id <> from_id),
   day        date not null default (now() at time zone 'America/Sao_Paulo')::date,
-  emoji      text not null check (emoji in ('👏', '🔥', '💪', '👉')),
+  emoji      text not null,
   seen       boolean not null default false,
   created_at timestamptz not null default now(),
   primary key (team_id, from_id, to_id, day, emoji),
   foreign key (team_id, from_id) references public.team_members on delete cascade,
   foreign key (team_id, to_id) references public.team_members on delete cascade
 );
+-- Qualquer emoji, mas só emoji.
+alter table public.cheers drop constraint if exists cheers_emoji_check;
+alter table public.cheers add constraint cheers_emoji_check check (emoji ~ '^[‍⃣←-⯿〰〽㊗㊙️\U0001f000-\U0001faff\U000e0020-\U000e007f]{1,16}$');
 create index if not exists cheers_to on public.cheers (to_id) where not seen;
 
 alter table public.cheers enable row level security;
@@ -259,7 +262,8 @@ create or replace function public.send_cheer(p_team uuid, p_to uuid, p_emoji tex
 language plpgsql security definer set search_path = '' as $$
 begin
   if p_to = auth.uid() or (select count(*) from public.team_members where team_id = p_team and user_id in (auth.uid(), p_to) and joined) <> 2 then raise exception 'Só dá para reagir a quem está no mesmo grupo.'; end if;
-  if p_emoji not in ('👏', '🔥', '💪', '👉') then raise exception 'Reação inválida.'; end if;
+  if coalesce(p_emoji, '') !~ '^[‍⃣←-⯿〰〽㊗㊙️\U0001f000-\U0001faff\U000e0020-\U000e007f]{1,16}$' then raise exception 'Escolha um emoji.'; end if;
+  if (select count(*) from public.cheers where from_id = auth.uid() and to_id = p_to and created_at > now() - interval '1 day') >= 10 then raise exception 'Você já mandou 10 reações para essa pessoa hoje.'; end if;
   insert into public.cheers (team_id, from_id, to_id, emoji) values (p_team, auth.uid(), p_to, p_emoji) on conflict do nothing;
 end $$;
 

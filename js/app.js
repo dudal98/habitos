@@ -779,7 +779,16 @@ const A = {
   pushoff: async (d, el) => { el.disabled = true; await attempt(() => Push.disable(), 'Lembretes desligados'); render(); },
   opennote: (d, el) => { el.parentNode.remove(); draftKey = ''; go(d.to); },
   closenote: (d, el) => el.parentNode.remove(),
-  react: d => { const t = Social.team(d.t), m = t?.members.find(x => x.id === d.id); if (m) sheet(F.reactBody(t, m)); },
+  react: d => { const t = Social.team(d.t), m = t?.members.find(x => x.id === d.id); if (m) sheet(F.reactBody(t, m, myEmojis())); },
+  newcheer: d => { const t = Social.team(d.t), m = t?.members.find(x => x.id === d.id); if (m) { sheet(F.newCheerBody(t, m)); if (matchMedia('(hover:hover)').matches) $('#emo').focus(); } },
+  pickemo: d => { $('#emo').value = d.e; },
+  sendcheer: async (d, el) => {
+    const e = $('#emo').value.trim();
+    if (!L.isEmoji(e)) return toast('Escolha um emoji só');
+    if (Social.cheered(d.t, d.id, e)) return toast('Você já mandou essa hoje');
+    if (!F.CHEERS.some(x => x[0] === e)) save('habitos.reacoes', [e, ...myEmojis().filter(x => x !== e)].slice(0, 8));
+    await A.cheer({ ...d, e }, el);
+  },
   cheer: async (d, el) => { el.disabled = true; if (await attempt(() => Social.act('send_cheer', { p_team: d.t, p_to: d.id, p_emoji: d.e }), d.e === '👉' ? 'Cutucada enviada' : 'Reação enviada')) dlg.close(); else el.disabled = false; },
   cheers: () => { sheet(F.cheersBody(Social.cheers())); Social.act('see_cheers').catch(() => {}); },
   gtoday: d => { sel = today(); teamSheet(Social.team(d.id)); },
@@ -882,6 +891,7 @@ S.onChange(why => {
 });
 Push.onChange(() => { if (Auth.user() && route()[0] === 'config') render(); });
 Photos.onChange(() => { if (Auth.user() && route()[0] === 'habito' && W.tab() === 'fotos') render(); });
+const myEmojis = () => { const l = local('habitos.reacoes', []); return Array.isArray(l) ? l.filter(L.isEmoji) : []; };
 // Avisos no canto da tela.
 Social.onNews(list => {
   const box = $('#notes'), extra = list.length - 4;
