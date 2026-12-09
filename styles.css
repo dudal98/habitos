@@ -207,7 +207,7 @@ textarea.in{width:100%;min-height:110px;background:transparent;border-color:var(
 .dot{background:var(--acc);color:#16161c;border-radius:10px;padding:1px 8px;font-size:13px;margin-left:6px}
 
 /* Peso */
-.tabs{display:grid;grid-template-columns:1fr 1fr;max-width:460px;margin:6px auto -10px}
+.tabs{display:grid;grid-template-columns:repeat(3,1fr);max-width:460px;margin:6px auto -10px}
 .tabs button{min-height:46px;border-bottom:4px solid transparent;font-size:15px}
 .tabs [aria-selected=true]{font-weight:700;border-color:#111}
 .seg.w{padding:0 10px}
@@ -237,9 +237,23 @@ textarea.in{width:100%;min-height:110px;background:transparent;border-color:var(
 .wst div{background:var(--card);border-radius:9px;padding:12px 6px;text-align:center;font-size:14px;color:var(--mut)}
 .wst b{display:block;color:var(--text);font-size:18px;margin-top:6px}
 .wlist{padding-top:10px}
-.wfield{display:flex;align-items:center;gap:12px;color:var(--text)}
-.dl .wfield .step input{width:100px;font-size:20px;flex:none}
-.dl .wfield .step button{width:38px;height:38px}
+.mt{width:100%;max-width:620px;margin:8px auto 0;border-collapse:collapse}
+.mt th,.mt td{padding:12px;border-bottom:2px solid var(--line);font-weight:500;text-align:right;vertical-align:middle}
+.mt th:first-child{text-align:left}
+.mt thead th{color:var(--mut);font-size:13px}
+.mt .g th{background:var(--card);color:var(--mut);font-size:13px;padding:8px 12px}
+.mt tbody tr[data-a]{cursor:pointer}
+.mt small{display:block;color:var(--mut);font-size:12px;font-weight:400}
+.mv{display:inline-block;margin-right:12px}
+.mfields{width:100%;display:grid}
+.mfields h3{margin:10px 0 2px;font-size:13px;color:var(--mut);text-align:left;font-weight:500}
+.mrow{display:flex;align-items:center;gap:10px;min-height:54px;color:var(--text);text-align:left;border-top:1px solid var(--line)}
+.mrow span{flex:1;min-width:0}
+.mrow small{display:block;color:var(--mut);font-size:12px}
+.mrow input.in{width:104px;text-align:right;min-height:44px;padding:6px 10px;appearance:textfield;-moz-appearance:textfield}
+.mrow input::-webkit-inner-spin-button{display:none}
+.mrow em{font-style:normal;color:var(--mut);width:26px}
+.wrap>.mfields{padding:0 14px 8px;border-bottom:2px solid var(--line)}
 .toggle{display:flex;align-items:center;gap:12px;color:var(--text);font-weight:600}
 .toggle input{appearance:none;-webkit-appearance:none;width:50px;height:30px;border-radius:15px;background:#444;margin:0;position:relative;cursor:pointer;flex:none;transition:.15s}
 .toggle input:after{content:"";position:absolute;left:3px;top:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:.15s}
@@ -258,7 +272,7 @@ textarea.in{width:100%;min-height:110px;background:transparent;border-color:var(
 .f.pf{padding:0;border:0}
 
 /* Painéis */
-dialog{border:0;padding:0;background:var(--card);color:var(--text);width:100%;max-width:520px;margin:auto auto 0;border-radius:18px 18px 0 0;max-height:85dvh;outline:0}
+dialog{scrollbar-width:none;border:0;padding:0;background:var(--card);color:var(--text);width:100%;max-width:520px;margin:auto auto 0;border-radius:18px 18px 0 0;max-height:85dvh;outline:0}
 dialog::backdrop{background:#000a}
 .dl{padding:18px 16px calc(env(safe-area-inset-bottom) + 18px);display:grid;gap:12px}
 .dl h2{margin:0;font-size:18px;text-align:center;overflow-wrap:anywhere}
@@ -287,7 +301,7 @@ dialog::backdrop{background:#000a}
 .att .b{color:var(--mut);min-width:0}
 .att .b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .att .sq{background:var(--btn);width:50px;height:50px;color:var(--text)}
-.mfoot{display:flex;flex-wrap:wrap;gap:10px;background:#000;padding:14px 16px calc(env(safe-area-inset-bottom) + 14px)}
+.mfoot{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:10px;background:#000;padding:14px 16px calc(env(safe-area-inset-bottom) + 14px)}
 .mfoot .b{min-width:130px}
 .mfoot .red{flex-basis:100%}
 .b.note{display:grid;gap:2px;justify-items:start;text-align:left;font-weight:400;overflow-wrap:anywhere}
@@ -317,7 +331,10 @@ dialog::backdrop{background:#000a}
   .ch{max-width:836px;width:calc(100% + 20px);margin:0 auto;padding-right:8px}
   .foot{padding-left:max(16px,calc(50% - 410px));padding-right:max(16px,calc(50% - 410px))}
   .hw{max-width:520px;margin:auto}
-  dialog{margin:auto;border-radius:18px}
+  dialog{margin:auto;left:240px;border-radius:18px}
+  #toast{left:calc(50% + 120px)}
+  body:has(.gate) dialog{left:0}
+  body:has(.gate) #toast{left:50%}
   .ev{font-size:13px}
 }
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

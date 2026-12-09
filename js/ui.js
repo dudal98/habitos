@@ -36,8 +36,6 @@ export const unitOf = (u, n) => (u === 'vez' ? (n === 1 ? 'vez' : 'vezes') : u);
 // nome, cor, meta, unidade, período
 const c = (name, color, target = 1, unit = 'vez', period = 'day', extra = {}) => ({ name, color, target, unit, period, ...extra });
 const neg = { goal: 'neg' };
-// Medida corporal: a unidade fica em `wunit`.
-const m = (name, color, wunit) => c(name, color, 1, 'vez', 'day', { wunit });
 export const SUGGEST = [
   { type: 'count', icon: 'checkbox', title: 'Contagem', text: 'Acompanhe quantas vezes você faz uma atividade', rows: {
     'Físico': [c('Exercício', '#f7a1ab'), c('Correr', '#9fa8da', 3, 'vez', 'week'), c('Cardio', '#f6ad94', 30, 'minutos'), c('Musculação', '#57b3aa', 4, 'vez', 'week'), c('Passos', '#98d0c9', 10000, 'passos'), c('Caminhar', '#f7c97f', 30, 'minutos'), c('Ioga', '#f6df95'), c('Alongar', '#c0acdb', 2)],
@@ -48,10 +46,7 @@ export const SUGGEST = [
   { type: 'quit', icon: 'ban', title: 'Parar', text: 'Veja há quanto tempo você parou com um mau hábito', rows: { '': [c('Parar de fumar', '#859aa3'), c('Parar de beber', '#e55384'), c('Sem redes sociais', '#61adea'), c('Sem açúcar', '#f7c97f'), c('Sem fast-food', '#f67f55'), c('Sem roer unhas', '#57b3aa')] } },
   { type: 'journal', icon: 'note', title: 'Diário', text: 'Acompanhe o quanto você escreve no diário', rows: { '': [c('Diário', '#c0acdb'), c('Autorreflexão', '#f6df95'), c('Afirmações positivas', '#9fa8da'), c('Gratidão', '#a3cdf0')] } },
   { type: 'mood', icon: 'smile', title: 'Humor', text: 'Acompanhe seu humor e suas emoções', rows: { '': [c('Humor', '#9fa8da')] } },
-  { type: 'weight', icon: 'scale', title: 'Medidas', text: 'Acompanhe peso, gordura, músculos e centímetros', rows: {
-    'Corpo': [m('Peso corporal', '#f6ad94', 'kg'), m('% Gordura corporal', '#f7c97f', '%'), m('% Massa muscular', '#57b3aa', '%')],
-    'Em cm': [m('Cintura', '#f7a1ab', 'cm'), m('Abdômen', '#c0acdb', 'cm'), m('Quadril', '#9fa8da', 'cm'), m('Peito', '#a3cdf0', 'cm'), m('Braço', '#98d0c9', 'cm'), m('Coxa', '#b2d8b4', 'cm'), m('Panturrilha', '#f6df95', 'cm'), m('Pescoço', '#b9c6c7', 'cm')],
-  } },
+  { type: 'weight', icon: 'scale', title: 'Medidas', text: 'Acompanhe peso, gordura, músculos e centímetros', rows: { '': [c('Medidas corporais', '#f6ad94')] } },
 ];
 
 // O conteúdo do diário vem de dados sincronizados: só passa o que está nesta lista.

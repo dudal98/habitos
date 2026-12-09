@@ -59,7 +59,7 @@ function valueText(h, date) {
   const l = S.logsOf(h);
   if (h.type === 'quit') return elapsed(h);
   if (h.type === 'mood') return l[date] == null ? 'Como você está?' : `${num(l[date])}% (${moodOf(l[date])[2]})`;
-  if (h.type === 'weight') return l[date] == null ? 'Registrar' : W.valueText(h, l[date]);
+  if (h.type === 'weight') return esc(W.daySummary(h, date));
   return `${num(L.total(h, l, date))} / ${num(h.target)} ${unitOf(h.unit, h.target)}`;
 }
 
@@ -135,7 +135,7 @@ function vForm(id) {
     const h = id ? S.get(id) : newHabit('count');
     if (!h) return null;
     draft = { ...newHabit(h.type), ...h }; draftKey = key;
-    if (h.type === 'weight') { draft.wgoalOn = h.wgoal != null; draft.wgoal = h.wgoal == null ? null : W.show(h, h.wgoal); }
+    if (h.type === 'weight') { draft.g = W.goalInputs(h); draft.goalsOn = Object.keys(draft.g).length > 0; }
   }
   const d = draft, isCount = d.type === 'count', to = id ? `#/habito/${esc(id)}` : '#/novo';
   let body = `<label class="f">Nome<input class="in" data-f="name" maxlength="60" value="${esc(d.name)}" placeholder="Ex.: Ler"></label>${swatches(d.color)}
@@ -145,7 +145,7 @@ function vForm(id) {
   if (d.type === 'journal') body += `<div class="mid">Pelo menos<div>${stepper('target', d.target)}</div>vezes por dia</div>`;
   if (d.type !== 'quit' && (!isCount || d.period === 'day')) body += `<div class="freq">${SCHED.map(([k, t]) => `<label class="radio"><input type="radio" name="sched" data-f="sched" data-r value="${k}" ${d.sched === k ? 'checked' : ''}>${t}</label>`).join('')}
 ${d.sched === 'days' ? `<div class="days">${DIAS.map((x, i) => `<button class="${d.days.includes(i) ? 'on' : ''}" aria-pressed="${d.days.includes(i)}" data-a="dow" data-i="${i}">${x}</button>`).join('')}</div>` : ''}${d.sched === 'num' ? `<div class="mid">${stepper('num', d.num, 1)}</div>` : ''}${d.sched === 'mdays' ? `<div class="days mdays">${L.range('2026-01-01', '2026-01-31').map((x, i) => `<button class="${d.mdays.includes(i + 1) ? 'on' : ''}" aria-pressed="${d.mdays.includes(i + 1)}" data-a="mday" data-i="${i + 1}">${i + 1}</button>`).join('')}</div><p class="hint">Nos meses mais curtos, os dias 29, 30 e 31 valem no último dia.</p>` : ''}</div>`;
-  if (d.type === 'weight') body += W.formFields(d, stepper, opts);
+  if (d.type === 'weight') body += W.formFields(d, opts);
   if (d.type === 'quit') body += `<label class="f">Parei em<input class="in" type="datetime-local" data-f="quit" value="${dtLocal(d.quitAt)}" style="width:230px"></label>`;
   else if (d.type !== 'journal' && d.type !== 'weight') body += `<label class="f">Começa em<input class="in" type="date" data-f="start" value="${esc(d.start)}"></label><label class="f">Horário no calendário<input class="in" type="time" data-f="time" value="${esc(d.time)}"></label><label class="f">Duração (minutos)<input class="in" type="number" min="5" data-f="dur" value="${esc(d.dur)}"></label>`;
   return page({ col: d.color, left: back(to), title: `<small>${id ? 'Editar hábito' : 'Novo hábito'}</small><span id="hname">${esc(d.name) || 'Personalizado'}</span>`, body, foot: footer(to, 'savehabit', id ?? '') });
@@ -257,7 +257,7 @@ function vCal() {
   // Medidas e humor aparecem no dia e na hora em que foram registrados.
   const own = new Map(habits().filter(h => h.type === 'weight' || h.type === 'mood').map(h => [h.id, h]));
   const logs = S.all('log').filter(l => own.has(l.habitId) && l.date >= ws && l.date <= week[6]);
-  const logText = l => { const h = own.get(l.habitId); return h.type === 'mood' ? `${moodOf(l.value)[1]} ${num(l.value)}%` : W.valueText(h, Number(l.value)); };
+  const logText = l => { const h = own.get(l.habitId); return h.type === 'mood' ? `${moodOf(l.value)[1]} ${num(l.value)}%` : esc(W.summary(h, l)); };
   const seen = new Set(logs.map(l => l.habitId + l.date)), loose = logs.filter(l => !l.time);
   const ev = week.map((d, i) => layout([
     ...logs.filter(l => l.date === d && l.time).map(l => { const h = own.get(l.habitId); return { t: h.name, v: logText(l), c: h.color, a: Math.min(1410, mins(l.time)), len: 30, log: l.id }; }),
@@ -387,8 +387,7 @@ function profileSheet() {
 // Registro de humor ou de peso: o rascunho fica em `md` enquanto o painel está aberto.
 let md = null;
 function newRecord(h) {
-  const w = h.type === 'weight' ? W.last(h) : null;
-  md = { type: h.type, unit: W.unit(h), hid: h.id, color: h.color, id: '', value: h.type === 'mood' ? 50 : w ? W.show(h, w.value) : '', tags: [], at: `${sel}T${nowHM()}`, entryId: '', note: null, text: '' };
+  md = { type: h.type, hid: h.id, color: h.color, id: '', value: 50, vals: {}, tags: [], at: `${sel}T${nowHM()}`, entryId: '', note: null, text: '' };
   recordSheet();
 }
 const moodScale = v => MOODS.map(m => `<button data-a="mset" data-v="${m[0] + 10}" class="${moodOf(v) === m ? 'on' : ''}">${m[2]}</button>`).join('');
@@ -396,10 +395,10 @@ const whenField = () => `<input class="in" id="mat" type="datetime-local" aria-l
 const moodPart = () => `<section><label for="mv">Em uma escala de 0 a 100, como você se sente?</label><output id="mpct">${num(md.value)}%</output><input id="mv" type="range" min="0" max="100" value="${md.value}"><div class="scale" id="mscale">${moodScale(md.value)}</div></section>
 <section><p>O que está influenciando este sentimento?</p><div class="tagbox"><div class="tags">${FEEL.map(t => `<button data-a="mtag" data-t="${t}" class="${md.tags.includes(t) ? 'on' : ''}" aria-pressed="${md.tags.includes(t)}">${t}</button>`).join('')}</div><button class="more" data-a="mmore" aria-label="Ver mais opções">${ic('right', 22)}</button></div></section>
 <section><p>Quando você se sentiu assim?</p>${whenField()}</section>`;
-const weightPart = () => `<section><div class="wfield"><div class="step"><button data-a="step" data-n="-0.1" aria-label="Diminuir">${ic('down', 20)}</button><input id="mw" type="number" inputmode="decimal" step="any" min="0" value="${esc(md.value)}" aria-label="Valor"><button data-a="step" data-n="0.1" aria-label="Aumentar">${ic('up', 20)}</button></div><b>${md.unit}</b></div><p>em</p>${whenField()}</section>`;
+const weightPart = () => `<section><p>Preencha só o que quiser</p><div class="mfields">${W.recordFields(S.get(md.hid), md.vals)}</div></section><section><p>Quando?</p>${whenField()}</section>`;
 function recordSheet() {
   const e = S.get(md.entryId), at = $('.tags', dlg)?.scrollLeft ?? 0;
-  sheet(`<div class="mood" style="--c:${hex(md.color)}"><h2>${md.id ? 'Registro' : 'Novo registro'} de ${md.type !== 'weight' ? 'humor' : W.isMass(md.unit) ? 'peso' : 'medida'}</h2>
+  sheet(`<div class="mood" style="--c:${hex(md.color)}"><h2>${md.id ? 'Registro' : 'Novo registro'} de ${md.type === 'weight' ? 'medidas' : 'humor'}</h2>
 ${md.type === 'weight' ? weightPart() : moodPart()}
 <section>${md.note ? `<textarea class="in" id="mtext" aria-label="Nota do diário" placeholder="Escreva sua nota">${esc(md.text)}</textarea><button class="link" data-a="mnote">Descartar nota</button>` : `<div class="att">${e ? `<span class="b">${ic('note', 20)}<span>${esc(plain(e.html).slice(0, 60))}</span></span><button class="sq" data-a="munlink" aria-label="Tirar nota">${ic('x', 20)}</button>` : `<button class="b" data-a="mattach">Anexar uma nota do diário</button><button class="sq" data-a="mnote" aria-label="Escrever nova nota" title="Escrever nova nota">${ic('pen', 24)}</button>`}</div>`}</section>
 <div class="mfoot"><button class="b" data-a="close">${ic('x', 20)}Cancelar</button><button class="b l" data-a="msave">${ic('save', 20)}Salvar</button>${md.id ? '<button class="b red" data-a="mdel">Apagar registro</button>' : ''}</div></div>`);
@@ -436,6 +435,7 @@ const A = {
   todo: d => { const t = S.get(d.id); S.put({ ...t, done: !t.done, doneAt: t.done ? '' : today() }); },
   log: d => logSheet(S.get(d.id)),
   wtab: d => { W.setTab(d.k); render(); },
+  wpick: d => { W.pick(d.k); W.setTab('track'); render(); $('main').scrollTop = 0; },
   wmode: d => { W.setMode(d.m); render(); },
   wmove: d => { W.move(+d.n, today()); render(); },
   mset: d => { md.value = +d.v; $('#mv').value = d.v; $('#mpct').textContent = d.v + '%'; $('#mscale').innerHTML = moodScale(md.value); },
@@ -452,7 +452,7 @@ const A = {
   medit: d => {
     const m = S.get(d.id), h = m && S.get(m.habitId);
     if (!h) return;
-    md = { type: h.type, unit: W.unit(h), hid: h.id, color: h.color, id: m.id, value: h.type === 'weight' ? W.show(h, Number(m.value)) : Number(m.value), tags: m.tags ?? [], at: `${m.date}T${m.time ?? '12:00'}`, entryId: m.entryId ?? '', note: null, text: '' };
+    md = { type: h.type, hid: h.id, color: h.color, id: m.id, value: Number(m.value), vals: h.type === 'weight' ? W.inputs(h, m) : {}, tags: m.tags ?? [], at: `${m.date}T${m.time ?? '12:00'}`, entryId: m.entryId ?? '', note: null, text: '' };
     recordSheet();
   },
   msave: () => {
@@ -460,9 +460,9 @@ const A = {
     if (!h) return dlg.close();
     if (!date || !time) return toast('Escolha a data e a hora');
     if (date > today()) return toast('Esse dia ainda não chegou');
-    const weight = h.type === 'weight', n = Number(md.value);
-    if (weight && !(n > 0 && n < 2000)) return toast('Digite o valor');
-    if (weight && W.unit(h) === '%' && n > 100) return toast('A porcentagem vai até 100');
+    const weight = h.type === 'weight', { vals, error } = weight ? W.parse(h, md.vals) : {};
+    if (error) return toast(error);
+    if (weight && !Object.keys(vals).length) return toast('Preencha pelo menos uma medida');
     if (date < h.start) {
       if (!weight) return toast('O hábito começa depois desse dia');
       S.put({ ...h, start: date }); // registro antigo também conta
@@ -470,8 +470,8 @@ const A = {
     const text = md.note ? md.text.trim() : '';
     let entryId = S.get(md.entryId) ? md.entryId : '';
     if (text) { entryId = S.uidNew(); S.put({ id: entryId, kind: 'entry', html: text.split('\n').map(l => `<div>${esc(l) || '<br>'}</div>`).join(''), date, time, habitId: h.id }); }
-    S.put({ id: md.id || `log:${h.id}:${S.uidNew()}`, kind: 'log', habitId: h.id, date, time, value: weight ? W.toKg(h, n) : md.value, ...(weight ? {} : { tags: md.tags }), entryId });
-    dlg.close(); toast(weight ? (W.isMass(W.unit(h)) ? 'Peso registrado' : 'Medida registrada') : 'Humor registrado');
+    S.put({ id: md.id || `log:${h.id}:${S.uidNew()}`, kind: 'log', habitId: h.id, date, time, ...(weight ? { value: W.firstValue(h, vals), vals } : { value: md.value, tags: md.tags }), entryId });
+    dlg.close(); toast(weight ? 'Medidas registradas' : 'Humor registrado');
   },
   mdel: () => { const id = md.id; ask('Apagar registro?', 'Não dá para desfazer.', 'Apagar', () => S.del([id])); },
   logv: d => setValue(+d.v),
@@ -491,11 +491,16 @@ const A = {
     if (!h.name) return toast('Dê um nome ao hábito');
     if (!(h.target > 0) && !(h.goal === 'neg' && h.target === 0)) return toast('A meta precisa ser maior que zero');
     if (h.type === 'weight') {
-      if (h.wgoalOn && !(Number(h.wgoal) > 0)) return toast('A meta precisa ser maior que zero');
-      if (h.wgoalOn && W.unit(h) === '%' && Number(h.wgoal) > 100) return toast('A porcentagem vai até 100');
-      h.wgoal = h.wgoalOn ? W.toKg(h, Number(h.wgoal)) : null; h.wunit = W.unit(h);
+      // Guarda qual medida eram os registros antigos antes de mudar nome ou unidade.
+      const old = d.id ? S.get(d.id) : null;
+      h.main = old ? W.main(old) : 'peso';
+      if (old) h.ounit = W.oldUnit(old);
+      h.wunit = W.massUnit(h);
+      const { vals, error } = W.parse(h, h.goalsOn ? h.g ?? {} : {});
+      if (error) return toast(error);
+      h.goals = vals; h.wgoal = null;
     }
-    delete h.wgoalOn;
+    delete h.goalsOn; delete h.g;
     if (h.sched === 'mdays' && !h.mdays.length) return toast('Escolha pelo menos um dia do mês');
     if (h.sched === 'days' && !h.days.length) return toast('Escolha pelo menos um dia');
     if (h.sched === 'num' && !(h.num >= 1 && h.num <= 7)) return toast('Escolha de 1 a 7 dias por semana');
@@ -673,15 +678,17 @@ document.addEventListener('keydown', e => {
 document.addEventListener('input', e => {
   const el = e.target, f = el.dataset?.f;
   if (el.id === 'mv') { md.value = +el.value; $('#mpct').textContent = el.value + '%'; $('#mscale').innerHTML = moodScale(md.value); }
-  else if (el.id === 'mw') md.value = el.value;
+  else if (el.dataset?.mk) md.vals[el.dataset.mk] = el.value;
+  else if (el.dataset?.mg) (draft.g ??= {})[el.dataset.mg] = el.value;
+  else if (el.id === 'wkey') { W.pick(el.value); render(); }
   else if (el.id === 'mat') md.at = el.value.slice(0, 16);
   else if (el.id === 'pfname') pf.name = el.value;
   else if (el.id === 'mtext') md.text = el.value;
   else if (el.id === 'ed') draft.html = el.innerHTML;
   else if (f === 'quit') { const t = new Date(el.value).getTime(); if (t <= Date.now()) draft.quitAt = t; }
-  else if (f === 'wgoalOn') { draft.wgoalOn = el.checked; draft.wgoal ??= W.example(draft); render(); }
+  else if (f === 'goalsOn') { draft.goalsOn = el.checked; render(); }
   else if (f && draft) {
-    if (f === 'wunit' && draft.wgoal) draft.wgoal = W.convert(Number(draft.wgoal), W.unit(draft), el.value);
+    if (f === 'wunit' && draft.g?.peso) draft.g.peso = String(W.convert(Number(draft.g.peso), W.massUnit(draft), el.value));
     draft[f] = el.value;
     if (f === 'name' && $('#hname')) $('#hname').textContent = el.value || 'Personalizado';
     if ('r' in el.dataset) render();
