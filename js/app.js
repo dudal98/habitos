@@ -4,6 +4,7 @@ import * as Auth from './auth.js';
 import * as Social from './social.js';
 import * as F from './friends.js';
 import * as W from './weight.js';
+import * as Photos from './photos.js';
 import * as Ics from './ics.js';
 import { VERSION, DATE } from './version.js';
 import { NEWS } from './news.js';
@@ -450,7 +451,7 @@ function phoneEvent() {
   if (!pc.todo && !pc.days.length && !pc.mdays.length) { toast('Escolha pelo menos um dia'); return null; }
   return { ...pc, date: Ics.firstDate(pc, pc.from) };
 }
-let pf = null;
+let pf = null, np = null;
 function profileSheet() {
   sheet(`<h2>Meu perfil</h2><button class="pfpic" data-a="pickphoto" aria-label="Escolher foto">${avatar(pf.name || '?', pf.photo, 120)}<i>${ic('camera', 20)}</i></button><p>Seus amigos e colegas de grupo veem seu nome e sua foto.</p><div class="two"><button class="b" data-a="pickphoto">${pf.photo ? 'Trocar foto' : 'Escolher foto'}</button>${pf.photo ? '<button class="b red" data-a="nophoto">Remover</button>' : ''}</div><label class="f pf">Seu nome<input class="in wide" id="pfname" maxlength="40" autocomplete="nickname" value="${esc(pf.name)}"></label><button class="b l" data-a="saveprofile">Salvar</button>`);
 }
@@ -525,6 +526,30 @@ const A = {
   log: d => logSheet(S.get(d.id)),
   wtab: d => { W.setTab(d.k); render(); },
   wpick: d => { W.pick(d.k); W.setTab('track'); render(); $('main').scrollTop = 0; },
+  pretry: () => { Photos.retry(); render(); },
+  addphoto: d => {
+    const i = document.createElement('input');
+    i.type = 'file'; i.accept = 'image/*';
+    i.onchange = async () => {
+      const f = i.files[0];
+      try {
+        np = { hid: d.id, src: await Photos.shrink(f) };
+        const taken = f.lastModified ? L.ymd(new Date(f.lastModified)) : today();
+        sheet(`<h2>Nova foto</h2><img class="pbig" src="${esc(np.src)}" alt="Prévia"><label class="f pf">Data<input class="in" type="date" id="pdate" max="${today()}" value="${taken <= today() ? taken : today()}"></label><button class="b l" data-a="savephoto">Salvar</button><button class="b" data-a="close">Cancelar</button>`);
+      } catch { toast('Não foi possível usar essa foto. Tente outra.'); }
+    };
+    i.click();
+  },
+  savephoto: async (d, el) => {
+    const date = $('#pdate').value;
+    if (!date || date > today()) return toast('Escolha uma data até hoje');
+    el.disabled = true;
+    const ok = await attempt(() => Photos.add(np.hid, date, np.src), 'Foto salva');
+    el.disabled = false;
+    if (ok) { dlg.close(); render(); }
+  },
+  pview: d => { const p = Photos.get(d.id); if (p) sheet(`<h2>${dm(p.date)} ${p.date.slice(0, 4)}</h2><img class="pbig" src="${esc(p.src)}" alt="Foto de progresso"><button class="b red" data-a="delphoto" data-id="${esc(p.id)}">Apagar foto</button><button class="b" data-a="close">Fechar</button>`); },
+  delphoto: d => ask('Apagar foto?', 'Não dá para desfazer.', 'Apagar', async () => { if (await attempt(() => Photos.remove(d.id), 'Foto apagada')) render(); }),
   wmode: d => { W.setMode(d.m); render(); },
   wmove: d => { W.move(+d.n, today()); render(); },
   mset: d => { md.value = +d.v; $('#mv').value = d.v; $('#mpct').textContent = d.v + '%'; $('#mscale').innerHTML = moodScale(md.value); },
@@ -626,7 +651,7 @@ const A = {
   deltodo: d => ask('Excluir tarefa?', 'Não dá para desfazer.', 'Excluir', () => { draftKey = ''; S.del([d.id]); go('#/hoje'); }),
   hmenu: d => { const h = S.get(d.id), id = esc(h.id); sheet(`<h2>${esc(h.name)}</h2><button class="b" data-a="go" data-to="#/editar/${id}">Editar</button>${h.type === 'quit' ? '' : `<button class="b" data-a="phone" data-id="${id}">${ic('cal', 20)}Colocar no calendário do celular</button>`}<button class="b" data-a="arch" data-id="${id}">${h.archived ? 'Desarquivar' : 'Arquivar'}</button><button class="b red" data-a="delhabit" data-id="${id}">Excluir</button>`); },
   arch: d => { const h = S.get(d.id); dlg.close(); S.put({ ...h, archived: !h.archived }); go(h.archived ? '#/hoje' : '#/arquivados'); },
-  delhabit: d => ask('Excluir hábito?', 'O hábito e o histórico somem de todos os aparelhos. Para só tirar da lista, use Arquivar.', 'Excluir', () => { S.del([...S.all('log').filter(l => l.habitId === d.id).map(l => l.id), d.id]); go('#/hoje'); }),
+  delhabit: d => ask('Excluir hábito?', 'O hábito e o histórico somem de todos os aparelhos. Para só tirar da lista, use Arquivar.', 'Excluir', () => { const h = S.get(d.id); S.del([...S.all('log').filter(l => l.habitId === d.id).map(l => l.id), d.id]); if (h.type === 'weight') Photos.removeAll(d.id).catch(() => {}); go('#/hoje'); }),
   emenu: d => sheet(`<h2>Entrada</h2><button class="b" data-a="go" data-to="#/entrada/${esc(d.id)}">Editar</button><button class="b red" data-a="delentry" data-id="${esc(d.id)}">Excluir</button>`),
   delentry: d => ask('Excluir entrada?', 'Não dá para desfazer.', 'Excluir', () => { draftKey = ''; S.del([d.id]); go('#/diario'); }),
   saveentry: d => {
@@ -791,6 +816,7 @@ document.addEventListener('input', e => {
   else if (el.dataset?.mk) md.vals[el.dataset.mk] = el.value;
   else if (el.dataset?.mg) (draft.g ??= {})[el.dataset.mg] = el.value;
   else if (el.id === 'wkey') { W.pick(el.value); render(); }
+  else if (el.dataset?.ph) { Photos.choose(el.dataset.ph, el.value); render(); }
   else if (el.id === 'mat') md.at = el.value.slice(0, 16);
   else if (el.id === 'ptime') pc.time = el.value;
   else if (el.id === 'pfname') pf.name = el.value;
@@ -824,6 +850,7 @@ S.onChange(why => {
   else if (why === 'local' || !editing()) render();
   if (why !== 'status' && Auth.user()) { L.setOff(S.daysOff()); checkMedals(why === 'local'); }
 });
+Photos.onChange(() => { if (Auth.user() && route()[0] === 'habito' && W.tab() === 'fotos') render(); });
 Social.onChange(err => {
   if (err) toast(err.message);
   if (!Auth.user() || editing() || (route()[0] === 'amigos' && document.activeElement?.matches('#fcode, #pname'))) return;

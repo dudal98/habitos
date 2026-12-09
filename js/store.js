@@ -109,7 +109,7 @@ export async function syncNow() {
     }
     let from = Math.max(0, cursor - OVERLAP), changed = false;
     for (;;) {
-      const rows = await call(`/rest/v1/records?select=data,rev&rev=gt.${from}&order=rev.asc&limit=${PAGE}`, { method: 'GET' });
+      const rows = await call(`/rest/v1/records?select=data,rev&id=not.like.photo:*&rev=gt.${from}&order=rev.asc&limit=${PAGE}`, { method: 'GET' });
       for (const r of Object.values(validItems(Object.fromEntries(rows.map(x => [x.data?.id, x.data]))))) {
         if (!items[r.id] || r.updatedAt > items[r.id].updatedAt) { items[r.id] = r; pend.delete(r.id); changed = true; }
       }

@@ -1,5 +1,6 @@
 // O que mudou, do mais novo ao mais antigo. Aparece ao tocar na versão.
 export const NEWS = [
+  ['9 dez', 'Fotos de progresso, com antes e depois, dentro das suas medidas'],
   ['9 dez', 'O que mexe com seu humor: abra seu hábito de humor e veja'],
   ['9 dez', 'Resumo da semana, dentro de Relatórios'],
   ['9 dez', 'Conquistas: medalhas pelas suas sequências'],

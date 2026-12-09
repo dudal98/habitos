@@ -2,6 +2,7 @@
 // O peso fica guardado em kg; escolher libras só muda o que aparece.
 import * as L from './logic.js';
 import * as S from './store.js';
+import * as Photos from './photos.js';
 import { ic, esc, hex, num, plain } from './ui.js';
 
 const LB = 2.2046226218;
@@ -119,12 +120,14 @@ function history(h, logs) {
   return items.length ? `<div class="list wlist">${items.sort((x, y) => y.k.localeCompare(x.k)).map(x => x.html).join('')}</div>` : '<div class="empty"><b>Nenhum registro</b>Toque em Registrar para começar</div>';
 }
 // Cabeçalho com abas, corpo e rodapé da página do hábito.
+export const tab = () => st.tab;
+function weightOn(h, date) { const m = series(h, 'peso').filter(l => l.date <= date).at(-1); return m ? text(massUnit(h), m.value) : ''; }
 export function view(h, today) {
   const logs = S.moodLogs(h.id), id = esc(h.id);
   return {
-    extra: `<div class="tabs" role="tablist">${[['table', 'Tabela'], ['track', 'Gráficos'], ['hist', 'Histórico']].map(([k, t]) => `<button role="tab" data-a="wtab" data-k="${k}" aria-selected="${st.tab === k}">${t}</button>`).join('')}</div>`,
-    body: st.tab === 'table' ? table(h) : st.tab === 'track' ? track(h, today) : history(h, logs),
-    foot: `<div class="foot"><button class="b l" data-a="log" data-id="${id}">${ic('scale', 20)}Registrar medidas</button><button class="b" data-a="go" data-to="#/entrada/nova/${id}">${ic('pen', 20)}Adicionar nota</button></div>`,
+    extra: `<div class="tabs" role="tablist">${[['table', 'Tabela'], ['track', 'Gráficos'], ['hist', 'Histórico'], ['fotos', 'Fotos']].map(([k, t]) => `<button role="tab" data-a="wtab" data-k="${k}" aria-selected="${st.tab === k}">${t}</button>`).join('')}</div>`,
+    body: st.tab === 'table' ? table(h) : st.tab === 'track' ? track(h, today) : st.tab === 'fotos' ? Photos.view(h, d => weightOn(h, d)) : history(h, logs),
+    foot: st.tab === 'fotos' ? `<div class="foot"><button class="b l" data-a="addphoto" data-id="${id}">${ic('camera', 20)}Adicionar foto</button></div>` : `<div class="foot"><button class="b l" data-a="log" data-id="${id}">${ic('scale', 20)}Registrar medidas</button><button class="b" data-a="go" data-to="#/entrada/nova/${id}">${ic('pen', 20)}Adicionar nota</button></div>`,
   };
 }
 /* ---- Registro e metas: campos opcionais, em texto, por medida ---- */
