@@ -1,3 +1,3 @@
 // Gerado por tools/hooks/pre-commit a cada publicação.
-export const VERSION = 30;
+export const VERSION = 31;
 export const DATE = "2026-12-09";
