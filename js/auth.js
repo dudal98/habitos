@@ -25,7 +25,7 @@ export async function api(path, { method = 'POST', body, token, headers } = {}) 
   const text = await r.text();
   let j = null;
   try { j = text ? JSON.parse(text) : null; } catch { /* resposta sem JSON */ }
-  if (!r.ok) throw Object.assign(new Error(MSG[j?.error_code] ?? (r.status === 429 ? 'Muitas tentativas. Espere um pouco.' : `O servidor respondeu com erro ${r.status}.`)), { status: r.status });
+  if (!r.ok) throw Object.assign(new Error(MSG[j?.error_code] ?? (j?.code === 'P0001' ? j.message : null) ?? (r.status === 429 ? 'Muitas tentativas. Espere um pouco.' : `O servidor respondeu com erro ${r.status}.`)), { status: r.status });
   return j;
 }
 const toSession = j => ({ uid: j.user.id, email: j.user.email, access: j.access_token, refresh: j.refresh_token, exp: Date.now() + j.expires_in * 1000 });

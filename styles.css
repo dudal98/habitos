@@ -171,6 +171,34 @@ textarea.in{width:100%;min-height:110px;background:transparent;border-color:var(
 .login .b:disabled{opacity:.6}
 .link{color:var(--acc);text-decoration:underline;min-height:44px}
 
+/* Amigos e grupos */
+.row.plain{cursor:default}
+.mini{background:var(--btn);border-radius:8px;min-height:44px;min-width:44px;padding:0 14px;display:grid;place-items:center;font-size:14px;font-weight:500;flex:none}
+.mini.l{background:var(--light);color:#111}
+.mut{color:var(--mut);font-size:13px;flex:none}
+.code{font-size:26px;font-weight:600;letter-spacing:.12em;text-align:center;padding:4px 12px;user-select:all;-webkit-user-select:all}
+.card.team{padding:14px}
+.list>.card.team{margin:0}
+.card.team p{margin:8px 0 0;color:var(--mut);font-size:14px;overflow-wrap:anywhere}
+.tt{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:13px;color:var(--mut)}
+.two{display:flex;gap:8px;margin-top:12px}
+.two .mini{flex:1}
+.pbar{height:8px;border-radius:4px;background:#3b3b3b;overflow:hidden;margin-top:8px;width:100%}
+.pbar i{display:block;height:100%;background:var(--c);border-radius:4px}
+.big{text-align:center;padding:18px 16px}
+.big b{display:block;font-size:32px}
+.big span{color:var(--mut);font-size:14px}
+.big .pbar{height:12px;margin:12px 0 8px}
+.rank.me{border-color:var(--c)}
+.rank small{color:var(--mut);font-size:12px}
+.rank .ok{color:var(--c)}
+.rank .v{min-width:0}
+.two-line span{display:grid}
+.two-line small{color:var(--mut);font-size:13px}
+.alert{display:flex;align-items:center;gap:10px;margin:8px 6px;width:calc(100% - 12px);padding:12px 14px;border-radius:10px;background:var(--acc);color:#16161c;font-weight:500;text-align:left}
+.alert span{flex:1}
+.dot{background:var(--acc);color:#16161c;border-radius:10px;padding:1px 8px;font-size:13px;margin-left:6px}
+
 /* Painéis */
 dialog{border:0;padding:0;background:var(--card);color:var(--text);width:100%;max-width:520px;margin:auto auto 0;border-radius:18px 18px 0 0;max-height:85dvh;outline:0}
 dialog::backdrop{background:#000a}
@@ -189,7 +217,7 @@ dialog::backdrop{background:#000a}
 #toast{position:fixed;left:50%;bottom:100px;transform:translate(-50%,20px);background:#eee;color:#111;padding:10px 18px;border-radius:10px;opacity:0;pointer-events:none;transition:.2s;z-index:9;width:max-content;max-width:90vw;text-align:center}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 .sq.hov{display:none}
-@media(hover:hover){button:hover{filter:brightness(1.12)}}
+@media(hover:hover){button:hover{filter:brightness(1.12)}.chips{flex-wrap:wrap;overflow:visible}}
 @media(min-width:900px){
   #app{display:flex}
   .screen{flex:1}

@@ -103,3 +103,16 @@ export const sameItems = (a, b) => {
   const k = Object.keys(a);
   return k.length === Object.keys(b).length && k.every(i => b[i] && b[i].updatedAt === a[i].updatedAt && JSON.stringify(a[i]) === JSON.stringify(b[i]));
 };
+
+/* ---- Grupos de metas ---- */
+export const teamRange = (t, date) => (t.period === 'total' ? [t.start, t.end] : bounds({ type: 'count', period: t.period }, date));
+export const teamActive = (t, date) => date >= t.start && (!t.end || date <= t.end);
+export function teamView(t, date, meId) {
+  const [a, b] = teamRange(t, date);
+  const rows = t.members.filter(m => m.joined)
+    .map(m => ({ id: m.id, name: m.name, value: Object.entries(m.progress ?? {}).reduce((s, [d, v]) => (d >= a && d <= b ? s + Number(v) : s), 0) }))
+    .sort((x, y) => y.value - x.value || x.name.localeCompare(y.name));
+  const total = rows.reduce((s, m) => s + m.value, 0), mine = rows.find(m => m.id === meId)?.value ?? 0;
+  const doneCount = rows.filter(m => m.value >= t.target).length;
+  return { rows, total, mine, doneCount, percent: t.mode === 'sum' ? total / t.target * 100 : rows.length ? doneCount / rows.length * 100 : 0, done: (t.mode === 'sum' ? total : mine) >= t.target };
+}

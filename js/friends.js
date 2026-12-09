@@ -1,0 +1,56 @@
+// Telas de amigos e grupos. Nomes vêm de outras pessoas: sempre passam por esc().
+import * as L from './logic.js';
+import * as Social from './social.js';
+import { ic, esc, hex, num, unitOf } from './ui.js';
+
+const PERIOD = { day: 'por dia', week: 'por semana', month: 'por mês' };
+const br = d => d.split('-').reverse().join('/');
+export const teamGoal = t => `${num(t.target)} ${esc(unitOf(t.unit, Number(t.target)))} ${t.period === 'total' ? 'até ' + br(t.end) : PERIOD[t.period]}`;
+const kind = t => (t.mode === 'sum' ? 'Meta somada' : 'Meta individual');
+const code = c => `${c.slice(0, 5)}-${c.slice(5)}`;
+export const shareText = () => `Me adicione no app Hábitos com o código ${code(Social.me().code)}: ${location.origin}${location.pathname}`;
+export const myCode = () => code(Social.me().code);
+const sec = (icon, t) => `<div class="sec">${ic(icon, 20)}<span>${t}</span></div>`;
+const row = (name, right, color = '#9fa8da') => `<div class="row plain" style="--c:${hex(color)}"><span class="ti">${esc([...name][0] ?? '?').toUpperCase()}</span><span class="t">${esc(name)}</span>${right}</div>`;
+const small = (a, label, data, cls = '') => `<button class="mini ${cls}" data-a="${a}" ${data}>${label}</button>`;
+const bar = (p, color) => `<div class="pbar" style="--c:${hex(color)}" role="progressbar" aria-valuenow="${Math.round(p)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.min(100, p)}%"></i></div>`;
+
+const summary = (t, v) => (t.mode === 'sum' ? `${num(v.total)} / ${num(t.target)} ${esc(unitOf(t.unit, Number(t.target)))}` : `${v.doneCount} de ${v.rows.length} cumpriram`);
+function card(t) {
+  const v = L.teamView(t, L.ymd(new Date()), Social.me().id);
+  return `<div class="card team" tabindex="0" role="link" data-a="go" data-to="#/grupo/${esc(t.id)}" style="--c:${hex(t.color)}"><div class="tt"><span class="pill">${esc(t.name)}</span><span>${v.rows.length} ${v.rows.length === 1 ? 'membro' : 'membros'}</span></div><p>${kind(t)} · ${teamGoal(t)}</p>${bar(v.percent, t.color)}<p>${summary(t, v)}</p></div>`;
+}
+export function friendsBody() {
+  const me = Social.me();
+  if (!me) return Social.isLoaded()
+    ? `<p class="hint">Escolha o nome que seus amigos vão ver. Eles só veem esse nome e o seu progresso nos grupos. Seus hábitos, tarefas e diário continuam privados.</p><label class="f">Seu nome<input class="in" id="pname" maxlength="40" autocomplete="nickname"></label><div class="foot in-page"><button class="b l" data-a="savename">Começar</button></div>`
+    : '<div class="empty"><b>Carregando…</b>Precisa de internet na primeira vez</div>';
+  const req = Social.requests(), sent = Social.sent(), fr = Social.friends(), inv = Social.invites(), teams = Social.teams();
+  return `${inv.length ? `${sec('people', 'Convites para grupos')}<div class="list">${inv.map(t => `<div class="card team" style="--c:${hex(t.color)}"><div class="tt"><span class="pill">${esc(t.name)}</span></div><p>${esc(t.ownerName)} convidou você<br>${kind(t)} · ${teamGoal(t)}</p><div class="two">${small('tno', 'Recusar', `data-id="${esc(t.id)}"`)}${small('tyes', 'Participar', `data-id="${esc(t.id)}"`, 'l')}</div></div>`).join('')}</div>` : ''}
+${req.length ? `${sec('people', 'Pedidos de amizade')}<div class="list">${req.map(f => row(f.name, small('fno', 'Recusar', `data-id="${esc(f.id)}"`) + small('fyes', 'Aceitar', `data-id="${esc(f.id)}"`, 'l'))).join('')}</div>` : ''}
+${sec('flag', 'Grupos de metas')}${teams.map(card).join('')}${teams.length ? '' : '<p class="hint">Crie um grupo para cumprir metas com seus amigos.</p>'}<div class="foot in-page"><button class="b l" data-a="go" data-to="#/novogrupo">${ic('plus', 20)}Criar grupo</button></div>
+${sec('people', 'Amigos')}<div class="list">${fr.map(f => row(f.name, `<button class="mini" data-a="fmenu" data-id="${esc(f.id)}" aria-label="Remover ${esc(f.name)}">${ic('x', 18)}</button>`)).join('')}${sent.map(f => row(f.name, `<span class="mut">Aguardando</span><button class="mini" data-a="fno" data-id="${esc(f.id)}" aria-label="Cancelar pedido">${ic('x', 18)}</button>`)).join('')}</div>
+<label class="f">Adicionar amigo<input class="in" id="fcode" placeholder="Código do amigo" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="14"></label><div class="foot in-page"><button class="b" data-a="addfriend">Enviar pedido</button></div>
+${sec('smile', 'Meu código')}<p class="hint">Envie este código para quem quiser adicionar você. Você confirma cada pedido.</p><div class="code">${code(me.code)}</div><div class="foot in-page"><button class="b" data-a="editname">${esc(me.name)} · Mudar nome</button><button class="b l" data-a="share">Enviar código</button></div>`;
+}
+
+export const newTeam = date => ({ name: '', color: '#9fa8da', mode: 'sum', target: 100, unit: 'km', period: 'month', start: date, end: '', invite: [] });
+export function teamFormBody(d, isNew, h) {
+  const opt = h.opts, radio = (k, t, s) => `<label class="radio two-line"><input type="radio" name="mode" data-f="mode" data-r value="${k}" ${d.mode === k ? 'checked' : ''}><span>${t}<small>${s}</small></span></label>`;
+  const fr = Social.friends();
+  return `<label class="f">Nome do grupo<input class="in" data-f="name" maxlength="40" value="${esc(d.name)}" placeholder="Ex.: Corrida da firma"></label>
+${isNew ? `<div class="freq">${radio('sum', 'Meta somada', 'O progresso de todos soma para um total')}${radio('each', 'Meta individual', 'Cada pessoa precisa cumprir a meta')}</div>` : `<p class="hint">${kind(d)} · ${teamGoal(d)}</p>`}
+<div class="mid">${d.mode === 'sum' ? 'O grupo todo, pelo menos' : 'Cada pessoa, pelo menos'}<div>${h.stepper('target', d.target)}${isNew ? `<select class="in" data-f="unit" aria-label="Unidade">${opt(h.units.map(u => [u, unitOf(u, 2)]), d.unit)}</select>` : ''}</div>${isNew ? `por<div><select class="in" data-f="period" data-r aria-label="Período">${opt([['day', 'Dia'], ['week', 'Semana'], ['month', 'Mês'], ['total', 'Até uma data']], d.period)}</select></div>` : ''}</div>
+${isNew ? `<label class="f">Começa em<input class="in" type="date" data-f="start" value="${esc(d.start)}"></label>` : ''}<label class="f">${d.period === 'total' ? 'Termina em' : 'Termina em (opcional)'}<input class="in" type="date" data-f="end" value="${esc(d.end ?? '')}"></label>${h.swatches(d.color)}
+${isNew ? `${sec('people', 'Convidar amigos')}${fr.length ? `<div class="list">${fr.map(f => row(f.name, `<button class="mini ${d.invite.includes(f.id) ? 'l' : ''}" data-a="ginv" data-id="${esc(f.id)}" aria-pressed="${d.invite.includes(f.id)}">${d.invite.includes(f.id) ? 'Convidado' : 'Convidar'}</button>`)).join('')}</div>` : '<p class="hint">Você ainda não tem amigos aqui. Pode criar o grupo agora e convidar depois.</p>'}` : ''}`;
+}
+
+export function teamBody(t) {
+  const meId = Social.me().id, owner = t.owner === meId, v = L.teamView(t, L.ymd(new Date()), meId);
+  const when = { day: 'hoje', week: 'nesta semana', month: 'neste mês', total: 'até agora' }[t.period];
+  const unit = esc(unitOf(t.unit, 2)), inGroup = new Set(t.members.map(m => m.id));
+  const waiting = t.members.filter(m => !m.joined), can = owner ? Social.friends().filter(f => !inGroup.has(f.id)) : [];
+  return `<div class="big"><b>${t.mode === 'sum' ? `${num(v.total)} / ${num(t.target)}` : `${v.doneCount} / ${v.rows.length}`}</b><span>${t.mode === 'sum' ? `${unit} ${when}` : `cumpriram a meta ${when}`}</span>${bar(v.percent, t.color)}${t.end && t.end < L.ymd(new Date()) ? '<span>Meta encerrada</span>' : ''}</div>
+${sec('flag', 'Classificação')}<div class="list">${v.rows.map((m, i) => `<div class="row plain rank ${m.id === meId ? 'me' : ''}" style="--c:${hex(t.color)}"><span class="ti">${i + 1}</span><span class="t">${m.id === meId ? 'Você' : esc(m.name)}${m.id === t.owner ? ' <small>criou o grupo</small>' : ''}${bar(m.value / t.target * 100, t.color)}</span><span class="v">${num(m.value)} ${t.mode === 'each' ? `/ ${num(t.target)} ` : ''}${unit}</span>${t.mode === 'each' && m.value >= t.target ? `<span class="ok">${ic('check', 20)}</span>` : ''}${owner && m.id !== meId ? `<button class="mini" data-a="tkick" data-t="${esc(t.id)}" data-id="${esc(m.id)}" aria-label="Remover ${esc(m.name)}">${ic('x', 16)}</button>` : ''}</div>`).join('')}</div>
+${waiting.length || can.length ? `${sec('people', 'Convidar amigos')}<div class="list">${waiting.map(m => row(m.name, `<span class="mut">Convidado</span><button class="mini" data-a="tkick" data-t="${esc(t.id)}" data-id="${esc(m.id)}" aria-label="Cancelar convite">${ic('x', 16)}</button>`)).join('')}${can.map(f => row(f.name, small('tinvite', 'Convidar', `data-t="${esc(t.id)}" data-id="${esc(f.id)}"`))).join('')}</div>` : owner ? '<p class="hint">Adicione amigos para poder convidá-los.</p>' : ''}`;
+}

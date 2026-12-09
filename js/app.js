@@ -1,6 +1,8 @@
 import * as L from './logic.js';
 import * as S from './store.js';
 import * as Auth from './auth.js';
+import * as Social from './social.js';
+import * as F from './friends.js';
 import { ic, esc, hex, num, unitOf, moodOf, clean, plain, COLORS, UNITS, MOODS, SUGGEST } from './ui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -26,9 +28,10 @@ const btn = (a, icon, label, cls = 'sq', data = '') => `<button class="${cls}" d
 const back = to => btn('go', 'left', 'Voltar', 'sq', `data-to="${to}"`);
 const burger = `<button class="sq burger" data-a="menu" aria-label="Menu">${ic('menu')}</button>`;
 const dots = (a, data = '') => `<button class="round" data-a="${a}" ${data} aria-label="Mais opções"><i>${ic('dots', 20)}</i></button>`;
-const NAV = [['hoje', 'list', 'Hoje'], ['calendario', 'cal', 'Calendário'], ['diario', 'book', 'Diário'], ['relatorios', 'chart', 'Relatórios'], ['cronometro', 'timer', 'Cronômetro'], ['arquivados', 'box', 'Arquivados'], ['config', 'gear', 'Configurações']];
+const NAV = [['hoje', 'list', 'Hoje'], ['calendario', 'cal', 'Calendário'], ['diario', 'book', 'Diário'], ['relatorios', 'chart', 'Relatórios'], ['amigos', 'people', 'Amigos e grupos'], ['cronometro', 'timer', 'Cronômetro'], ['arquivados', 'box', 'Arquivados'], ['config', 'gear', 'Configurações']];
+const news = () => Social.requests().length + Social.invites().length;
 const syncText = () => S.status.msg || 'Conectado';
-const nav = () => `<nav class="nav">${NAV.map(([r, i, t]) => `<button data-a="go" data-to="#/${r}" class="${route()[0] === r ? 'on' : ''}">${ic(i)}<span>${t}${r === 'config' ? `<small class="sync">${esc(syncText())}</small>` : ''}</span></button>`).join('')}</nav>`;
+const nav = () => `<nav class="nav">${NAV.map(([r, i, t]) => `<button data-a="go" data-to="#/${r}" class="${route()[0] === r ? 'on' : ''}">${ic(i)}<span>${t}${r === 'amigos' && news() ? ` <b class="dot">${news()}</b>` : ''}${r === 'config' ? `<small class="sync">${esc(syncText())}</small>` : ''}</span></button>`).join('')}</nav>`;
 const page = ({ left = burger, title, right = '', extra = '', body, foot = '', cls = '', col }) =>
   `<aside class="side"><h2>Hábitos</h2>${nav()}</aside><div class="screen"><header ${col ? `class="col" style="--c:${hex(col)}"` : ''}><div class="bar"><div>${left}</div><h1>${title}</h1><div>${right}</div></div>${extra}</header><main class="${cls}"><div class="wrap">${body}</div></main>${foot}</div>`;
 const opts = (list, v) => list.map(([k, t]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('');
@@ -73,14 +76,23 @@ function todoRow(t) {
 }
 const section = (key, icon, title, rows, left, total) => !total ? '' :
   `<button class="sec" data-a="fold" data-k="${key}" aria-expanded="${!collapsed[key]}">${ic(icon, 20)}<span>${title}</span><em>${left}</em><i class="ring" style="--p:${(total - left) / total * 100}"><b>${ic(collapsed[key] ? 'right' : 'down', 18)}</b></i></button>${collapsed[key] ? '' : `<div class="list">${rows}</div>`}`;
+function teamRow(t) {
+  const v = L.teamView(t, sel, Social.me()?.id), id = esc(t.id), name = esc(t.name), shown = t.mode === 'sum' ? v.total : v.mine, p = Math.min(100, shown / t.target * 100);
+  const tick = v.done ? `<button class="tick full" data-a="gtick" data-id="${id}" aria-label="Meta cumprida: ${name}">${ic('check', 26)}</button>`
+    : `<button class="tick" style="--q:${p}" data-a="gtick" data-id="${id}" aria-label="Registrar ${name}"><svg class="rg" viewBox="0 0 44 44">${RG('#4a4a4a')}</svg><svg class="rg pg" viewBox="0 0 44 44">${RG(hex(t.color))}</svg>${ic('plus', 22)}</button>`;
+  return `<div class="row hab ${v.done ? 'done' : ''}" style="--c:${hex(t.color)};--p:${p}" tabindex="0" role="link" data-a="go" data-to="#/grupo/${id}"><span class="pill">${name}</span><span class="badge" title="Membros">${v.rows.length}${ic('people', 16)}</span><span class="v">${num(shown)} / ${num(t.target)} ${esc(unitOf(t.unit, Number(t.target)))}</span>${tick}</div>`;
+}
 function vToday() {
   const td = today(), ws = L.weekStart(sel);
   const todos = S.all('todo').filter(t => (t.done ? (t.doneAt || t.date) === sel : t.date === sel || (sel === td && t.date < td)))
     .sort((a, b) => !!a.done - !!b.done || (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')));
   const due = habits().filter(h => L.isDue(h, sel));
   const groups = [['day', 'Hábitos diários', h => h.type !== 'quit' && L.periodOf(h) === 'day'], ['week', 'Hábitos semanais', h => L.periodOf(h) === 'week'], ['month', 'Hábitos mensais', h => L.periodOf(h) === 'month'], ['quit', 'Parando', h => h.type === 'quit']];
-  const body = section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
-    groups.map(([k, t, f]) => { const g = due.filter(f); return section(k, k === 'quit' ? 'ban' : 'rows', t, g.map(habitRow).join(''), g.filter(h => !L.isDone(h, S.logsOf(h), sel)).length, g.length); }).join('');
+  const teams = sel >= L.addDays(td, -30) ? Social.teams().filter(t => L.teamActive(t, sel)) : [];
+  const alert = news() ? `<button class="alert" data-a="go" data-to="#/amigos">${ic('people', 20)}<span>${news() === 1 ? '1 convite esperando' : news() + ' convites esperando'}</span>${ic('right', 18)}</button>` : '';
+  const teamSec = section('team', 'people', 'Metas do grupo', teams.map(teamRow).join(''), teams.filter(t => !L.teamView(t, sel, Social.me()?.id).done).length, teams.length);
+  const body = alert + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
+    groups.map(([k, t, f]) => { const g = due.filter(f); return section(k, k === 'quit' ? 'ban' : 'rows', t, g.map(habitRow).join(''), g.filter(h => !L.isDone(h, S.logsOf(h), sel)).length, g.length); }).join('') + teamSec;
   return page({
     left: burger + btn('go', 'chart', 'Relatórios', 'sq bare', 'data-to="#/relatorios"'),
     title: `<button data-a="totoday" title="Voltar para hoje">${sel === td ? 'Hoje' : dm(sel)}</button>`,
@@ -125,7 +137,7 @@ function vForm(id) {
   if ((isCount && d.period === 'day') || d.type === 'journal') body += `<div class="freq">${SCHED.map(([k, t]) => `<label class="radio"><input type="radio" name="sched" data-f="sched" data-r value="${k}" ${d.sched === k ? 'checked' : ''}>${t}</label>`).join('')}
 ${d.sched === 'days' ? `<div class="days">${DIAS.map((x, i) => `<button class="${d.days.includes(i) ? 'on' : ''}" aria-pressed="${d.days.includes(i)}" data-a="dow" data-i="${i}">${x}</button>`).join('')}</div>` : ''}${d.sched === 'num' ? `<div class="mid">${stepper('num', d.num, 1)}</div>` : ''}</div>`;
   if (d.type === 'quit') body += `<label class="f">Parei em<input class="in" type="datetime-local" data-f="quit" value="${dtLocal(d.quitAt)}" style="width:230px"></label>`;
-  else body += `<label class="f">Começa em<input class="in" type="date" data-f="start" value="${esc(d.start)}"></label><label class="f">Horário no calendário<input class="in" type="time" data-f="time" value="${esc(d.time)}"></label><label class="f">Duração (minutos)<input class="in" type="number" min="5" data-f="dur" value="${esc(d.dur)}"></label>`;
+  else if (d.type !== 'journal') body += `<label class="f">Começa em<input class="in" type="date" data-f="start" value="${esc(d.start)}"></label><label class="f">Horário no calendário<input class="in" type="time" data-f="time" value="${esc(d.time)}"></label><label class="f">Duração (minutos)<input class="in" type="number" min="5" data-f="dur" value="${esc(d.dur)}"></label>`;
   return page({ col: d.color, left: back(to), title: `<small>${id ? 'Editar hábito' : 'Novo hábito'}</small><span id="hname">${esc(d.name) || 'Personalizado'}</span>`, body, foot: footer(to, 'savehabit', id ?? '') });
 }
 
@@ -301,6 +313,34 @@ async function submitLogin(form) {
   } finally { b.disabled = false; }
 }
 
+/* ---------- Amigos e grupos ---------- */
+const vFriends = () => page({ title: 'Amigos e grupos', body: F.friendsBody() });
+function vTeamForm(id) {
+  if (!Social.me()) return page({ left: back('#/amigos'), title: 'Grupo', body: F.friendsBody() });
+  if (draftKey !== 'g' + (id ?? '')) {
+    const t = id ? Social.team(id) : F.newTeam(today());
+    if (!t) return null;
+    draft = { ...t, invite: [] }; draftKey = 'g' + (id ?? '');
+  }
+  const to = id ? `#/grupo/${esc(id)}` : '#/amigos';
+  return page({ col: draft.color, left: back(to), title: id ? 'Editar grupo' : 'Novo grupo', body: F.teamFormBody(draft, !id, { opts, stepper, swatches, units: UNITS }), foot: footer(to, 'saveteam', id ?? '') });
+}
+function vTeam(id) {
+  const t = Social.team(id);
+  if (!t) return null;
+  return page({ col: t.color, left: back('#/amigos'), title: `${esc(t.name)}<small>${F.teamGoal(t)}</small>`, right: dots('gmenu', `data-id="${esc(id)}"`), body: F.teamBody(t), foot: L.teamActive(t, today()) ? `<div class="foot"><button class="b l" data-a="gtoday" data-id="${esc(id)}">Registrar hoje</button></div>` : '' });
+}
+// Roda uma ação de rede e mostra o resultado.
+async function attempt(fn, ok) {
+  try { const r = await fn(); if (ok) toast(ok); return r ?? true; } catch (e) { toast(e instanceof TypeError ? 'Sem conexão. Verifique a internet.' : e.message); return false; }
+}
+function teamSheet(t) {
+  if (sel > today()) return toast('Esse dia ainda não chegou');
+  if (!L.teamActive(t, sel)) return toast('Esse dia está fora da meta do grupo');
+  const v = t.members.find(m => m.id === Social.me().id)?.progress[sel];
+  sheet(`<h2>${esc(t.name)}</h2><p>Quanto você fez ${sel === today() ? 'hoje' : 'em ' + dm(sel)}</p><div class="step"><button data-a="step" data-n="-1" aria-label="Diminuir">${ic('minus')}</button><input id="lv" type="number" inputmode="decimal" step="any" min="0" max="10000000" value="${v ?? 0}" aria-label="Valor"><button data-a="step" data-n="1" aria-label="Aumentar">${ic('plus')}</button></div><p>${esc(unitOf(t.unit, 2))}</p><button class="b l" data-a="logsave">Salvar</button>${v == null ? '' : '<button class="b red" data-a="clearlog">Apagar registro</button>'}`, { h: { goal: 'pos' }, set: x => Social.setProgress(t.id, sel, x) });
+}
+
 /* ---------- Painéis ---------- */
 let ctx = null;
 function sheet(html, c = null) { ctx = c; dlg.innerHTML = `<div class="dl">${html}</div>`; if (!dlg.open) dlg.showModal(); }
@@ -318,7 +358,7 @@ function logSheet(h) {
   const full = h.type === 'count' && h.goal === 'pos' && needed(h) > (v ?? 0) ? `<button class="b" data-a="logv" data-v="${needed(h)}">Completar meta</button>` : '';
   sheet(`${head}<div class="step"><button data-a="step" data-n="-1" aria-label="Diminuir">${ic('minus')}</button><input id="lv" type="number" inputmode="decimal" step="any" min="0" value="${v ?? (h.type === 'weight' ? lastWeight(h) : 0)}" aria-label="Valor"><button data-a="step" data-n="1" aria-label="Aumentar">${ic('plus')}</button></div><p>${h.type === 'weight' ? 'kg' : unitOf(h.unit, 2)}</p>${full}<button class="b l" data-a="logsave">Salvar</button>${rm}`, { h });
 }
-const setValue = v => { const { h } = ctx; dlg.close(); S.setLog(h.id, sel, v); };
+const setValue = v => { const { h, set } = ctx; dlg.close(); set ? set(v) : S.setLog(h.id, sel, v); };
 
 /* ---------- Ações ---------- */
 const A = {
@@ -355,6 +395,7 @@ const A = {
   savehabit: d => {
     const h = { ...draft, name: draft.name.trim(), target: Number(draft.target), num: Math.round(Number(draft.num)), dur: Math.max(5, Number(draft.dur) || 30) };
     if (h.type !== 'count') { h.goal = 'pos'; h.period = 'day'; h.unit = 'vez'; if (h.type !== 'journal') { h.target = 1; h.sched = 'every'; } }
+    if (h.type === 'journal') { h.time = ''; if (!d.id) h.start = today(); }
     if (!h.name) return toast('Dê um nome ao hábito');
     if (!(h.target > 0) && !(h.goal === 'neg' && h.target === 0)) return toast('A meta precisa ser maior que zero');
     if (h.sched === 'days' && !h.days.length) return toast('Escolha pelo menos um dia');
@@ -407,9 +448,9 @@ const A = {
   },
   logout: async () => {
     await S.syncNow();
-    const n = S.pending();
+    const n = S.pending() + Social.pending();
     ask('Sair da conta?', n ? `${n} mudanças ainda não foram enviadas e serão perdidas neste aparelho. Conecte à internet antes de sair.` : 'A cópia deste aparelho será apagada. Seus hábitos continuam salvos na sua conta.', 'Sair', () => {
-      S.forget(); localStorage.removeItem('habitos.timer'); tm = { start: 0, acc: 0, habit: '' }; draft = null; draftKey = ''; jf = { q: '', label: '', kind: '' };
+      S.forget(); Social.forget(); localStorage.removeItem('habitos.timer'); tm = { start: 0, acc: 0, habit: '' }; draft = null; draftKey = ''; jf = { q: '', label: '', kind: '' };
       Auth.logout(); go('#/hoje'); render();
     });
   },
@@ -420,13 +461,47 @@ const A = {
     if (!loginMail || !m.checkValidity()) { $('#lerr').textContent = 'Digite seu e-mail primeiro.'; return m.focus(); }
     try { await Auth.recover(loginMail); toast('Se a conta existir, você vai receber um e-mail.'); } catch (e) { $('#lerr').textContent = e instanceof TypeError ? 'Sem conexão. Verifique a internet.' : e.message; }
   },
+  savename: async () => { const n = $('#pname').value.trim(); if (!n) return toast('Digite seu nome'); if (await attempt(() => Social.act('set_name', { p_name: n }))) render(); },
+  editname: () => sheet(`<h2>Seu nome</h2><input class="in wide" id="pname2" maxlength="40" aria-label="Seu nome" value="${esc(Social.me().name)}"><button class="b l" data-a="savename2">Salvar</button>`),
+  savename2: async () => { const n = $('#pname2').value.trim(); if (!n) return toast('Digite seu nome'); if (await attempt(() => Social.act('set_name', { p_name: n }), 'Nome salvo')) { dlg.close(); render(); } },
+  share: async () => {
+    if (navigator.share) { try { await navigator.share({ text: F.shareText() }); } catch { /* cancelado */ } return; }
+    try { await navigator.clipboard.writeText(F.shareText()); toast('Convite copiado. Cole na conversa com seu amigo.'); } catch { toast('Seu código: ' + F.myCode()); }
+  },
+  addfriend: async () => { const c = $('#fcode').value.trim(); if (!c) return toast('Digite o código do amigo'); if (await attempt(() => Social.act('add_friend', { p_code: c }), 'Pedido enviado')) { $('#fcode') && ($('#fcode').value = ''); render(); } },
+  fyes: d => attempt(() => Social.act('accept_friend', { p_user: d.id }), 'Agora vocês são amigos'),
+  fno: d => attempt(() => Social.act('remove_friend', { p_user: d.id })),
+  fmenu: d => ask('Desfazer amizade?', 'Vocês continuam nos grupos que já têm em comum.', 'Desfazer', () => A.fno(d)),
+  tyes: d => attempt(() => Social.act('join_team', { p_team: d.id }), 'Você entrou no grupo'),
+  tno: d => attempt(() => Social.act('leave_team', { p_team: d.id, p_user: Social.me().id })),
+  tinvite: d => attempt(() => Social.act('invite_team', { p_team: d.t, p_user: d.id }), 'Convite enviado'),
+  tkick: d => ask('Remover do grupo?', 'O progresso dessa pessoa sai do grupo.', 'Remover', () => attempt(() => Social.act('leave_team', { p_team: d.t, p_user: d.id }))),
+  ginv: d => { draft.invite = draft.invite.includes(d.id) ? draft.invite.filter(x => x !== d.id) : [...draft.invite, d.id]; render(); },
+  saveteam: async (d, el) => {
+    const t = { ...draft, id: d.id, name: draft.name.trim(), target: Number(draft.target) };
+    if (!t.name) return toast('Dê um nome ao grupo');
+    if (!(t.target > 0)) return toast('A meta precisa ser maior que zero');
+    if (!t.start) return toast('Escolha a data de início');
+    if (t.period === 'total' && !t.end) return toast('Escolha a data final');
+    if (t.end && t.end < t.start) return toast('A data final vem antes do início');
+    const { members, ...p } = t;
+    el.disabled = true;
+    const id = await attempt(() => Social.act('save_team', { p }), 'Grupo salvo');
+    el.disabled = false;
+    if (id) { draftKey = ''; go('#/grupo/' + id); }
+  },
+  gmenu: d => { const own = Social.team(d.id).owner === Social.me().id, id = esc(d.id); sheet(own ? `<h2>Grupo</h2><button class="b" data-a="go" data-to="#/editargrupo/${id}">Editar</button><button class="b red" data-a="gdel" data-id="${id}">Apagar grupo</button>` : `<h2>Grupo</h2><button class="b red" data-a="gleave" data-id="${id}">Sair do grupo</button>`); },
+  gdel: d => ask('Apagar grupo?', 'O grupo e o progresso de todos serão apagados. Não dá para desfazer.', 'Apagar', async () => { if (await attempt(() => Social.act('delete_team', { p_team: d.id }), 'Grupo apagado')) go('#/amigos'); }),
+  gleave: d => ask('Sair do grupo?', 'Seu progresso sai do grupo.', 'Sair', async () => { if (await attempt(() => Social.act('leave_team', { p_team: d.id, p_user: Social.me().id }), 'Você saiu do grupo')) go('#/amigos'); }),
+  gtoday: d => { sel = today(); teamSheet(Social.team(d.id)); },
+  gtick: d => teamSheet(Social.team(d.id)),
   syncnow: async () => { await S.syncNow(); toast(S.status.msg); },
   export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([S.exportData()], { type: 'application/json' })); a.download = `habitos-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
   import: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json'; i.onchange = async () => { try { toast(`${S.importData(await i.files[0].text())} registros importados`); } catch { toast('Esse arquivo não é uma cópia válida'); } }; i.click(); },
 };
 
 /* ---------- Rotas e eventos ---------- */
-const VIEWS = { hoje: vToday, novo: vNew, form: () => vForm(), editar: vForm, habito: vHabit, tarefa: vTodo, diario: vJournal, entrada: vEntry, calendario: vCal, relatorios: vRep, cronometro: vTimer, arquivados: vArch, config: vCfg };
+const VIEWS = { hoje: vToday, novo: vNew, form: () => vForm(), editar: vForm, habito: vHabit, tarefa: vTodo, diario: vJournal, entrada: vEntry, calendario: vCal, relatorios: vRep, cronometro: vTimer, arquivados: vArch, config: vCfg, amigos: vFriends, grupo: vTeam, novogrupo: () => vTeamForm(), editargrupo: vTeamForm };
 let lastHash = null;
 function render() {
   if (recovery?.token || !Auth.user()) {
@@ -495,16 +570,22 @@ document.addEventListener('touchstart', e => { tx = e.target.closest('#strip') ?
 document.addEventListener('touchend', e => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 50) { sel = L.addDays(sel, dx < 0 ? 7 : -7); render(); } });
 
 // Uma sincronização não pode redesenhar a tela no meio de uma digitação.
-const editing = () => ['novo', 'form', 'editar', 'tarefa', 'entrada'].includes(route()[0]);
+const editing = () => ['novo', 'form', 'editar', 'tarefa', 'entrada', 'novogrupo', 'editargrupo'].includes(route()[0]);
 S.onChange(why => {
   if (why === 'status') document.querySelectorAll('.sync').forEach(x => (x.textContent = syncText()));
   else if (why === 'auth') { draftKey = ''; dlg.close(); render(); }
   else if (why === 'local' || !editing()) render();
 });
+Social.onChange(err => {
+  if (err) toast(err.message);
+  if (!Auth.user() || editing() || (route()[0] === 'amigos' && document.activeElement?.matches('#fcode, #pname'))) return;
+  render();
+});
 function wake() {
   const t = today();
   if (t !== lastDay) { if (sel === lastDay) sel = t; lastDay = t; if (!editing()) render(); }
   S.syncNow();
+  Social.refresh();
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 addEventListener('online', () => S.syncNow());
@@ -512,4 +593,5 @@ setInterval(() => { if (!document.hidden) wake(); }, 60000);
 render();
 if (recovery?.error) { recovery = null; toast('Esse link expirou. Peça um novo em Esqueci a senha.'); }
 S.syncNow();
+Social.refresh();
 if ('serviceWorker' in navigator && location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js');

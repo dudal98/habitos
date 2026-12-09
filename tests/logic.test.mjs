@@ -48,3 +48,14 @@ test('mesclagem: mais recente vence, exclusão incluída, ordem indiferente', ()
 test('registros inválidos são descartados', () => {
   assert.deepEqual(L.validItems({ a: null, b: { id: 'c', updatedAt: 1, kind: 'log' }, d: 3 }), {});
 });
+test('grupo: meta somada soma todos; individual conta quem cumpriu', () => {
+  const m = (id, progress, joined = true) => ({ id, name: id, joined, progress });
+  const t = { mode: 'sum', target: 10, period: 'week', start: '2026-12-01', members: [m('eu', { [T]: 4, '2026-12-05': 9 }), m('ana', { '2026-12-07': 6 }), m('léo', { [T]: 50 }, false)] };
+  const v = L.teamView(t, T, 'eu');
+  assert.equal(v.total, 10); assert.equal(v.mine, 4); assert.equal(v.done, true); assert.equal(v.rows[0].id, 'ana');
+  const e = L.teamView({ ...t, mode: 'each', target: 5 }, T, 'eu');
+  assert.equal(e.doneCount, 1); assert.equal(e.done, false); assert.equal(e.percent, 50);
+  const tot = L.teamView({ ...t, period: 'total', end: '2026-12-31' }, T, 'eu');
+  assert.equal(tot.total, 19);
+  assert.equal(L.teamActive({ start: '2026-12-01', end: '2026-12-08' }, T), false);
+});
