@@ -1,23 +1,24 @@
 // Amigos e grupos de metas. Ações pedem internet; o progresso marcado sem internet fica em fila.
 import * as Auth from './auth.js';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const EMPTY = { me: null, friends: [], teams: [] };
-let uid = null, state = EMPTY, queue = {}, loaded = false, run = null;
+const EMPTY = { me: null, friends: [], teams: [], photos: {} };
+let uid = null, state = EMPTY, queue = {}, pics = {}, loaded = false, run = null;
 let listeners = [];
 export const onChange = f => listeners.push(f);
 const emit = (err) => listeners.forEach(f => f(err));
 const key = (u = uid) => `habitos.social.${u}`;
-const persist = () => localStorage.setItem(key(), JSON.stringify({ state, queue }));
+const persist = () => localStorage.setItem(key(), JSON.stringify({ state, queue, pics }));
 
 function open(u) {
   uid = u; loaded = false;
   const c = u ? read(key(u), {}) : {};
-  state = c.state ?? EMPTY; queue = c.queue ?? {};
+  state = { ...EMPTY, ...c.state }; queue = c.queue ?? {}; pics = c.pics ?? {};
 }
 open(Auth.user()?.id ?? null);
 Auth.onAuth(() => { const u = Auth.user()?.id ?? null; if (u !== uid) { open(u); refresh(); } });
 
 export const me = () => state.me;
+export const photo = id => (Object.hasOwn(pics, id) ? pics[id].src : null);
 export const isLoaded = () => loaded || !!state.me;
 export const friends = () => state.friends.filter(f => f.accepted);
 export const requests = () => state.friends.filter(f => !f.accepted && !f.mine);
@@ -48,6 +49,19 @@ async function rpc(name, body = {}) {
     } catch (e) { if (e.status !== 401 || i) throw e; }
   }
 }
+// Baixa só as fotos que mudaram e esquece as que a pessoa não pode mais ver.
+const JPEG = /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/;
+async function loadPhotos() {
+  const want = state.photos, old = JSON.stringify(Object.keys(pics));
+  pics = Object.fromEntries(Object.entries(pics).filter(([id]) => want[id]));
+  const ids = Object.keys(want).filter(id => pics[id]?.v !== want[id]);
+  if (ids.length) {
+    try {
+      for (const [id, src] of Object.entries(await rpc('get_photos', { p_ids: ids }))) if (JPEG.test(src)) pics[id] = { v: want[id], src };
+    } catch { /* tenta de novo na próxima atualização */ }
+  }
+  return ids.length > 0 || old !== JSON.stringify(Object.keys(pics));
+}
 async function load() {
   const mine = uid;
   do {
@@ -67,8 +81,10 @@ async function load() {
     if (uid !== mine) return;
     const before = JSON.stringify(state), first = !loaded;
     state = { ...EMPTY, ...next }; loaded = true;
+    const news = await loadPhotos();
+    if (uid !== mine) return;
     overlay(); persist();
-    if (first || JSON.stringify(state) !== before) emit();
+    if (first || news || JSON.stringify(state) !== before) emit();
   } while (Object.keys(queue).length);
 }
 export function refresh() {

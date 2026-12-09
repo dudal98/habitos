@@ -91,6 +91,7 @@ textarea.in{width:100%;min-height:110px;background:transparent;border-color:var(
 .days{display:flex;gap:6px;justify-content:center;padding:8px 0}
 .days button{width:42px;height:42px;border-radius:9px;background:var(--btn);font-size:14px}
 .days .on{background:var(--acc);color:#111}
+.days.mdays{display:grid;grid-template-columns:repeat(7,42px)}
 .sw{display:grid;grid-template-columns:repeat(auto-fill,minmax(38px,1fr));gap:8px;width:100%}
 .sw button{aspect-ratio:1;border-radius:50%;background:var(--c);border:3px solid transparent;max-width:46px;width:100%}
 .sw .on{border-color:#fff}
@@ -198,6 +199,16 @@ textarea.in{width:100%;min-height:110px;background:transparent;border-color:var(
 .alert{display:flex;align-items:center;gap:10px;margin:8px 6px;width:calc(100% - 12px);padding:12px 14px;border-radius:10px;background:var(--acc);color:#16161c;font-weight:500;text-align:left}
 .alert span{flex:1}
 .dot{background:var(--acc);color:#16161c;border-radius:10px;padding:1px 8px;font-size:13px;margin-left:6px}
+
+/* Perfil */
+.av{width:var(--s);height:var(--s);border-radius:50%;background:var(--c);color:#1c1c22;display:grid;place-items:center;flex:none;overflow:hidden;font-size:calc(var(--s)*.42);font-weight:600}
+.av img{width:100%;height:100%;object-fit:cover;display:block}
+.nav .who{padding:8px 10px;margin-bottom:8px}
+.who span:not(.av){min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pfpic{position:relative;justify-self:center;border-radius:50%}
+.pfpic i{position:absolute;right:0;bottom:0;width:38px;height:38px;border-radius:50%;background:var(--light);color:#111;display:grid;place-items:center;border:3px solid var(--card)}
+.dl .two{margin:0}
+.f.pf{padding:0;border:0}
 
 /* Painéis */
 dialog{border:0;padding:0;background:var(--card);color:var(--text);width:100%;max-width:520px;margin:auto auto 0;border-radius:18px 18px 0 0;max-height:85dvh;outline:0}

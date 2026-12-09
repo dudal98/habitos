@@ -16,7 +16,7 @@ const P = {
   box: '<path d="M4 8v12h16V8M3 4h18v4H3zM10 12h4"/>', ban: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>', smile: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14c1.5 3 5.5 3 7 0M9 9.5v.5M15 9.5v.5"/>',
   scale: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 10a5 5 0 0 1 8 0M12 11l1.5-3"/>', checkbox: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>',
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2.500.8 3.500 3 3.500 5.500"/>',
-  save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>', pen: '<path d="M4 6h11M4 11h7M4 16h5M12 19l1-3 6-6 2 2-6 6z"/>',
+  camera: '<path d="M4 8h4l2-3h4l2 3h4v11H4z"/><circle cx="12" cy="13" r="3.5"/>', save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>', pen: '<path d="M4 6h11M4 11h7M4 16h5M12 19l1-3 6-6 2 2-6 6z"/>',
   like: LIKE, dislike: `<g transform="rotate(180 12 12)">${LIKE}</g>`, redo: '<path d="M18 8a7 7 0 1 0 1 5M19 4v5h-5"/>',
   week: '<rect x="3" y="5" width="18" height="14"/><path d="M9 5v14M15 5v14"/>', month: '<rect x="3" y="5" width="18" height="14"/><path d="M9 5v14M15 5v14M3 12h18"/>',
   year: '<g fill="currentColor" stroke="none">' + [4, 10, 16].flatMap(x => [4, 10, 16].map(y => `<rect x="${x}" y="${y}" width="4" height="4"/>`)).join('') + '</g>',
@@ -72,3 +72,17 @@ export function clean(html) {
   return out.innerHTML;
 }
 export const plain = html => new DOMParser().parseFromString(String(html ?? ''), 'text/html').body.textContent;
+export const avatar = (name, src, size = 40, color = '#9fa8da') => `<span class="av" style="--s:${size}px;--c:${hex(color)}" aria-hidden="true">${src ? `<img src="${esc(src)}" alt="">` : esc([...(name || '?')][0]).toUpperCase()}</span>`;
+// Corta o meio da imagem em um quadrado pequeno.
+export async function shrinkPhoto(file, size = 192) {
+  const url = await new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result); f.onerror = no; f.readAsDataURL(file); });
+  const img = await new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = url; });
+  const c = document.createElement('canvas'), x = c.getContext('2d'), m = Math.min(img.naturalWidth, img.naturalHeight);
+  if (!m) throw new Error('imagem vazia');
+  c.width = c.height = size;
+  x.fillStyle = '#fff'; x.fillRect(0, 0, size, size);
+  x.imageSmoothingQuality = 'high';
+  x.drawImage(img, (img.naturalWidth - m) / 2, (img.naturalHeight - m) / 2, m, m, 0, 0, size, size);
+  for (const q of [0.85, 0.7, 0.5, 0.3]) { const out = c.toDataURL('image/jpeg', q); if (out.length <= 40000) return out; }
+  throw new Error('imagem grande demais');
+}

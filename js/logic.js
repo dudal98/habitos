@@ -23,8 +23,15 @@ export const total = (h, logs, date) => {
   if (a === b) return logs[a] ?? 0;
   return range(a, b).reduce((s, d) => s + (logs[d] ?? 0), 0);
 };
-export const isDue = (h, date) =>
-  date >= h.start && (periodOf(h) !== 'day' || h.sched !== 'days' || h.days.includes(dow(date)));
+// Dia fixo do mês: 29, 30 e 31 caem no último dia dos meses mais curtos.
+const onMonthDay = (days, date) => { const n = +date.slice(8), last = +monthEnd(date).slice(8); return days.some(d => Math.min(d, last) === n); };
+export function isDue(h, date) {
+  if (date < h.start) return false;
+  if (periodOf(h) !== 'day') return true;
+  if (h.sched === 'days') return h.days.includes(dow(date));
+  if (h.sched === 'mdays') return onMonthDay(h.mdays ?? [], date);
+  return true;
+}
 export function isDone(h, logs, date) {
   if (h.type === 'mood' || h.type === 'weight') return logs[date] != null;
   if (h.type === 'quit') return date >= h.start && !logs[date];
@@ -79,7 +86,9 @@ export function rate(h, logs, from, to, today) {
 
 // Intensidade de 0 a 1 do quadradinho, ou null fora do período do hábito.
 export function cell(h, logs, date, today) {
-  if (date > today || date < h.start || !isDue(h, date)) return null;
+  if (date > today || date < h.start) return null;
+  // Fora dos dias marcados, só aparece se foi feito mesmo assim.
+  if (!isDue(h, date) && (logs[date] == null || h.goal === 'neg')) return null;
   if (h.type !== 'count' && h.type !== 'journal') return isDone(h, logs, date) ? 1 : 0;
   if (h.goal === 'neg') return isDone(h, logs, date) ? 1 : 0;
   const days = { day: 1, week: 7, month: 30 }[periodOf(h)];

@@ -7,6 +7,10 @@ create table if not exists public.profiles (
   code    text not null unique default upper(left(md5(gen_random_uuid()::text), 10))
 );
 
+-- Foto de perfil: um JPEG pequeno, já reduzido pelo app.
+alter table public.profiles add column if not exists photo text
+  check (length(photo) <= 40000 and photo ~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$');
+
 create table if not exists public.friendships (
   requester uuid not null references public.profiles on delete cascade,
   addressee uuid not null references public.profiles on delete cascade,
@@ -57,11 +61,38 @@ alter table public.team_members enable row level security;
 alter table public.team_progress enable row level security;
 revoke all on public.profiles, public.friendships, public.teams, public.team_members, public.team_progress from public, anon, authenticated;
 
+-- De quem a pessoa pode ver a foto: dela mesma, dos amigos, de quem pediu amizade a ela e de quem participa do mesmo grupo.
+create or replace function public.photo_ids() returns setof uuid
+language sql stable security definer set search_path = '' as $$
+  select auth.uid()
+  union select addressee from public.friendships where requester = auth.uid() and accepted
+  union select requester from public.friendships where addressee = auth.uid()
+  union select x.user_id from public.team_members m join public.team_members x on x.team_id = m.team_id and x.joined
+    where m.user_id = auth.uid() and m.joined;
+$$;
+
+create or replace function public.get_photos(p_ids uuid[]) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_object_agg(user_id, photo), '{}') from public.profiles
+  where photo is not null and user_id = any(p_ids) and user_id in (select public.photo_ids());
+$$;
+
+-- Nulo remove a foto.
+create or replace function public.set_photo(p_photo text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_photo is not null and (length(p_photo) > 40000 or p_photo !~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$') then raise exception 'Não foi possível usar essa foto.'; end if;
+  update public.profiles set photo = p_photo where user_id = auth.uid();
+  if not found then raise exception 'Escolha seu nome primeiro.'; end if;
+end $$;
+
 -- Tudo o que a pessoa pode ver. Convidado que ainda não aceitou não vê membros nem progresso.
 create or replace function public.social_state() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
     'me', (select jsonb_build_object('id', p.user_id, 'name', p.name, 'code', p.code) from public.profiles p where p.user_id = auth.uid()),
+    -- Só a versão de cada foto; o app baixa as que mudaram com get_photos.
+    'photos', coalesce((select jsonb_object_agg(user_id, left(md5(photo), 8)) from public.profiles where photo is not null and user_id in (select public.photo_ids())), '{}'),
     'friends', coalesce((
       select jsonb_agg(jsonb_build_object('id', p.user_id, 'name', p.name, 'accepted', f.accepted, 'mine', f.requester = auth.uid()) order by lower(p.name))
       from public.friendships f
@@ -135,14 +166,15 @@ begin
   insert into public.team_members (team_id, user_id) values (p_team, p_user) on conflict do nothing;
 end $$;
 
--- Cria (sem id) ou edita. O tipo, a unidade e o período não mudam depois de criado.
+-- Cria (sem id) ou edita.
 create or replace function public.save_team(p jsonb) returns uuid
 language plpgsql security definer set search_path = '' as $$
 declare v_id uuid := nullif(p->>'id', '')::uuid; v_user text;
 begin
   if not exists (select 1 from public.profiles where user_id = auth.uid()) then raise exception 'Escolha seu nome primeiro.'; end if;
   if v_id is not null then
-    update public.teams set name = btrim(p->>'name'), color = lower(p->>'color'), target = (p->>'target')::numeric, end_on = nullif(p->>'end', '')::date
+    update public.teams set name = btrim(p->>'name'), color = lower(p->>'color'), target = (p->>'target')::numeric, end_on = nullif(p->>'end', '')::date,
+      mode = p->>'mode', unit = p->>'unit', period = p->>'period', start_on = (p->>'start')::date
     where id = v_id and owner = auth.uid();
     if not found then raise exception 'Só quem criou o grupo pode editar.'; end if;
     return v_id;
@@ -195,6 +227,9 @@ begin
   end if;
 end $$;
 
+revoke all on function public.photo_ids() from public, anon, authenticated;
+revoke all on function public.get_photos(uuid[]), public.set_photo(text) from public, anon;
+grant execute on function public.get_photos(uuid[]), public.set_photo(text) to authenticated;
 revoke all on function public.social_state(), public.set_name(text), public.add_friend(text), public.accept_friend(uuid), public.remove_friend(uuid),
   public.invite_team(uuid, uuid), public.save_team(jsonb), public.join_team(uuid), public.leave_team(uuid, uuid), public.delete_team(uuid), public.set_progress(uuid, date, numeric) from public, anon;
 grant execute on function public.social_state(), public.set_name(text), public.add_friend(text), public.accept_friend(uuid), public.remove_friend(uuid),

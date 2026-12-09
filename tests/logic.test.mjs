@@ -59,3 +59,14 @@ test('grupo: meta somada soma todos; individual conta quem cumpriu', () => {
   assert.equal(tot.total, 19);
   assert.equal(L.teamActive({ start: '2026-12-01', end: '2026-12-08' }, T), false);
 });
+test('dias fixos do mês, inclusive nos meses curtos, e registro fora do dia marcado', () => {
+  const x = h({ type: 'weight', sched: 'mdays', mdays: [5, 31], start: '2026-01-01' });
+  assert.equal(L.isDue(x, '2026-12-05'), true); assert.equal(L.isDue(x, '2026-12-06'), false);
+  assert.equal(L.isDue(x, '2026-11-30'), true); assert.equal(L.isDue(x, '2026-12-30'), false);
+  assert.equal(L.isDue(x, '2026-02-28'), true);
+  const l = { '2026-11-05': 80, '2026-11-30': 79, '2026-12-05': 78, '2026-12-06': 78 };
+  assert.equal(L.streak(x, l, T), 3);
+  assert.equal(L.cell(x, l, '2026-12-06', T), 1); assert.equal(L.cell(x, l, '2026-12-07', T), null);
+  assert.equal(L.rate(x, l, '2026-11-01', T, T), 1);
+  assert.equal(L.streak(h({ type: 'weight', sched: 'num', num: 1 }), { '2026-12-06': 80, '2026-12-01': 81 }, T), 2);
+});

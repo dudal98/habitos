@@ -3,7 +3,7 @@ import * as S from './store.js';
 import * as Auth from './auth.js';
 import * as Social from './social.js';
 import * as F from './friends.js';
-import { ic, esc, hex, num, unitOf, moodOf, clean, plain, COLORS, UNITS, MOODS, FEEL, SUGGEST } from './ui.js';
+import { avatar, shrinkPhoto, ic, esc, hex, num, unitOf, moodOf, clean, plain, COLORS, UNITS, MOODS, FEEL, SUGGEST } from './ui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), dlg = $('#dlg');
@@ -31,17 +31,24 @@ const dots = (a, data = '') => `<button class="round" data-a="${a}" ${data} aria
 const NAV = [['hoje', 'list', 'Hoje'], ['calendario', 'cal', 'Calendário'], ['diario', 'book', 'Diário'], ['relatorios', 'chart', 'Relatórios'], ['amigos', 'people', 'Amigos e grupos'], ['cronometro', 'timer', 'Cronômetro'], ['arquivados', 'box', 'Arquivados'], ['config', 'gear', 'Configurações']];
 const news = () => Social.requests().length + Social.invites().length;
 const syncText = () => S.status.msg || 'Conectado';
-const nav = () => `<nav class="nav">${NAV.map(([r, i, t]) => `<button data-a="go" data-to="#/${r}" class="${route()[0] === r ? 'on' : ''}">${ic(i)}<span>${t}${r === 'amigos' && news() ? ` <b class="dot">${news()}</b>` : ''}${r === 'config' ? `<small class="sync">${esc(syncText())}</small>` : ''}</span></button>`).join('')}</nav>`;
+const myPhoto = () => Social.photo(Auth.user()?.id);
+const nav = () => `<nav class="nav"><button class="who" data-a="profile">${avatar(Social.me()?.name || Auth.user().email, myPhoto(), 44)}<span>${esc(Social.me()?.name ?? 'Meu perfil')}<small>${Social.me() ? 'Meu perfil' : 'Colocar nome e foto'}</small></span></button>${NAV.map(([r, i, t]) => `<button data-a="go" data-to="#/${r}" class="${route()[0] === r ? 'on' : ''}">${ic(i)}<span>${t}${r === 'amigos' && news() ? ` <b class="dot">${news()}</b>` : ''}${r === 'config' ? `<small class="sync">${esc(syncText())}</small>` : ''}</span></button>`).join('')}</nav>`;
 const page = ({ left = burger, title, right = '', extra = '', body, foot = '', cls = '', col }) =>
   `<aside class="side"><h2>Hábitos</h2>${nav()}</aside><div class="screen"><header ${col ? `class="col" style="--c:${hex(col)}"` : ''}><div class="bar"><div>${left}</div><h1>${title}</h1><div>${right}</div></div>${extra}</header><main class="${cls}"><div class="wrap">${body}</div></main>${foot}</div>`;
 const opts = (list, v) => list.map(([k, t]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('');
 const swatches = v => `<div class="f">Cor<div class="sw">${COLORS.map(c => `<button style="--c:${c}" class="${c === v ? 'on' : ''}" data-a="color" data-v="${c}" aria-label="Cor ${c}" aria-pressed="${c === v}"></button>`).join('')}</div></div>`;
 const footer = (to, action, id) => `<div class="foot"><button class="b" data-a="go" data-to="${to}">${ic('left', 18)} Voltar</button><button class="b l" data-a="${action}" data-id="${esc(id)}">Salvar ${ic('check', 18)}</button></div>`;
+function schedText(h) {
+  if (h.sched === 'num') return `${h.num}× por semana`;
+  if (h.sched === 'days') return [...h.days].sort((a, b) => a - b).map(i => DIAS[i]).join(', ');
+  if (h.sched === 'mdays') { const d = [...(h.mdays ?? [])].sort((a, b) => a - b); return d.length > 1 ? `dias ${d.slice(0, -1).join(', ')} e ${d.at(-1)} do mês` : `dia ${d[0]} do mês`; }
+  return '';
+}
 function goalText(h) {
   if (h.type === 'quit') return 'Parar';
-  if (h.type === 'mood' || h.type === 'weight') return 'Todo dia';
+  if (h.type === 'mood' || h.type === 'weight') return schedText(h) || 'Todo dia';
   const when = { day: 'por dia', week: 'por semana', month: 'por mês' }[h.period];
-  return `${h.goal === 'neg' ? 'até ' : ''}${num(h.target)} ${unitOf(h.unit, h.target)} ${h.sched === 'num' && h.period === 'day' ? `· ${h.num}× por semana` : when}`;
+  return `${h.goal === 'neg' ? 'até ' : ''}${num(h.target)} ${unitOf(h.unit, h.target)} ${h.period === 'day' && schedText(h) ? '· ' + schedText(h) : when}`;
 }
 function elapsed(h) {
   const m = Math.max(0, Math.floor((Date.now() - (h.quitAt ?? Date.now())) / 60000)), d = Math.floor(m / 1440), hh = Math.floor(m % 1440 / 60);
@@ -117,16 +124,16 @@ function vNew() {
     foot: `<div class="foot"><button class="b l" data-a="custom" data-t="count">Hábito personalizado ${ic('right', 18)}</button></div>`,
   });
 }
-const newHabit = (type, s = {}) => ({ name: '', color: '#9fa8da', type, goal: 'pos', target: 1, unit: 'vez', period: 'day', sched: 'every', days: [1, 2, 3, 4, 5], num: 3, start: today(), time: '', dur: 30, quitAt: Date.now(), ...s });
+const newHabit = (type, s = {}) => ({ name: '', color: '#9fa8da', type, goal: 'pos', target: 1, unit: 'vez', period: 'day', sched: 'every', days: [1, 2, 3, 4, 5], mdays: [+today().slice(8)], num: 3, start: today(), time: '', dur: 30, quitAt: Date.now(), ...s });
 const stepper = (f, v, min = 0) => `<div class="step"><button data-a="step" data-n="-1" aria-label="Diminuir">${ic('down', 20)}</button><input type="number" inputmode="decimal" step="any" min="${min}" data-f="${f}" value="${esc(v)}" aria-label="Quantidade"><button data-a="step" data-n="1" aria-label="Aumentar">${ic('up', 20)}</button></div>`;
 const dtLocal = ms => { const d = new Date(ms); return `${L.ymd(d)}T${L.pad(d.getHours())}:${L.pad(d.getMinutes())}`; };
-const SCHED = [['every', 'Todos os dias da semana'], ['days', 'Dias específicos da semana'], ['num', 'Quantidade de dias por semana']];
+const SCHED = [['every', 'Todos os dias da semana'], ['days', 'Dias específicos da semana'], ['num', 'Quantidade de dias por semana'], ['mdays', 'Dias fixos do mês']];
 function vForm(id) {
   const key = 'h' + (id ?? '');
   if (draftKey !== key) {
     const h = id ? S.get(id) : newHabit('count');
     if (!h) return null;
-    draft = { ...h }; draftKey = key;
+    draft = { ...newHabit(h.type), ...h }; draftKey = key;
   }
   const d = draft, isCount = d.type === 'count', to = id ? `#/habito/${esc(id)}` : '#/novo';
   let body = `<label class="f">Nome<input class="in" data-f="name" maxlength="60" value="${esc(d.name)}" placeholder="Ex.: Ler"></label>${swatches(d.color)}
@@ -134,8 +141,8 @@ function vForm(id) {
   if (isCount) body += `<label class="f">Tipo de meta<select class="in" data-f="goal" data-r>${opts([['pos', '👍 Positiva'], ['neg', '👎 Negativa']], d.goal)}</select></label>
 <div class="mid">${d.goal === 'neg' ? 'No máximo' : 'Pelo menos'}<div>${stepper('target', d.target)}<select class="in" data-f="unit" aria-label="Unidade">${opts(UNITS.map(u => [u, unitOf(u, 2)]), d.unit)}</select></div>por<div><select class="in" data-f="period" data-r aria-label="Período">${opts([['day', 'Dia'], ['week', 'Semana'], ['month', 'Mês']], d.period)}</select></div></div>`;
   if (d.type === 'journal') body += `<div class="mid">Pelo menos<div>${stepper('target', d.target)}</div>vezes por dia</div>`;
-  if ((isCount && d.period === 'day') || d.type === 'journal') body += `<div class="freq">${SCHED.map(([k, t]) => `<label class="radio"><input type="radio" name="sched" data-f="sched" data-r value="${k}" ${d.sched === k ? 'checked' : ''}>${t}</label>`).join('')}
-${d.sched === 'days' ? `<div class="days">${DIAS.map((x, i) => `<button class="${d.days.includes(i) ? 'on' : ''}" aria-pressed="${d.days.includes(i)}" data-a="dow" data-i="${i}">${x}</button>`).join('')}</div>` : ''}${d.sched === 'num' ? `<div class="mid">${stepper('num', d.num, 1)}</div>` : ''}</div>`;
+  if (d.type !== 'quit' && (!isCount || d.period === 'day')) body += `<div class="freq">${SCHED.map(([k, t]) => `<label class="radio"><input type="radio" name="sched" data-f="sched" data-r value="${k}" ${d.sched === k ? 'checked' : ''}>${t}</label>`).join('')}
+${d.sched === 'days' ? `<div class="days">${DIAS.map((x, i) => `<button class="${d.days.includes(i) ? 'on' : ''}" aria-pressed="${d.days.includes(i)}" data-a="dow" data-i="${i}">${x}</button>`).join('')}</div>` : ''}${d.sched === 'num' ? `<div class="mid">${stepper('num', d.num, 1)}</div>` : ''}${d.sched === 'mdays' ? `<div class="days mdays">${L.range('2026-01-01', '2026-01-31').map((x, i) => `<button class="${d.mdays.includes(i + 1) ? 'on' : ''}" aria-pressed="${d.mdays.includes(i + 1)}" data-a="mday" data-i="${i + 1}">${i + 1}</button>`).join('')}</div><p class="hint">Nos meses mais curtos, os dias 29, 30 e 31 valem no último dia.</p>` : ''}</div>`;
   if (d.type === 'quit') body += `<label class="f">Parei em<input class="in" type="datetime-local" data-f="quit" value="${dtLocal(d.quitAt)}" style="width:230px"></label>`;
   else if (d.type !== 'journal') body += `<label class="f">Começa em<input class="in" type="date" data-f="start" value="${esc(d.start)}"></label><label class="f">Horário no calendário<input class="in" type="time" data-f="time" value="${esc(d.time)}"></label><label class="f">Duração (minutos)<input class="in" type="number" min="5" data-f="dur" value="${esc(d.dur)}"></label>`;
   return page({ col: d.color, left: back(to), title: `<small>${id ? 'Editar hábito' : 'Novo hábito'}</small><span id="hname">${esc(d.name) || 'Personalizado'}</span>`, body, foot: footer(to, 'savehabit', id ?? '') });
@@ -288,7 +295,7 @@ setInterval(() => { const c = $('#clock'); if (c && tm.start) c.textContent = cl
 /* ---------- Arquivados e configurações ---------- */
 const vArch = () => page({ title: 'Arquivados', body: `<div class="list" style="padding-top:8px">${S.all('habit').filter(h => h.archived).map(h => `<div class="row" tabindex="0" role="button" data-a="hmenu" data-id="${esc(h.id)}" style="--c:${hex(h.color)}"><span class="pill">${esc(h.name)}</span><span class="t"></span>${ic('dots')}</div>`).join('') || '<div class="empty"><b>Nada arquivado</b>Hábitos arquivados saem da lista, mas guardam o histórico</div>'}</div>` });
 function vCfg() {
-  return page({ title: 'Configurações', body: `<div class="sec">${ic('redo', 20)}<span>Sua conta</span></div><p class="hint">Conectado como <b>${esc(Auth.user().email)}</b><br><span class="sync">${esc(syncText())}</span></p><div class="foot in-page"><button class="b red" data-a="logout">Sair</button><button class="b l" data-a="syncnow">Sincronizar agora</button></div><div class="sec">${ic('box', 20)}<span>Cópia de segurança</span></div><div class="foot in-page"><button class="b" data-a="import">Importar</button><button class="b" data-a="export">Exportar</button></div>` });
+  return page({ title: 'Configurações', body: `<div class="sec">${ic('redo', 20)}<span>Sua conta</span></div><p class="hint">Conectado como <b>${esc(Auth.user().email)}</b><br><span class="sync">${esc(syncText())}</span></p><div class="foot in-page"><button class="b" data-a="profile">Meu perfil</button><button class="b red" data-a="logout">Sair</button><button class="b l" data-a="syncnow">Sincronizar agora</button></div><div class="sec">${ic('box', 20)}<span>Cópia de segurança</span></div><div class="foot in-page"><button class="b" data-a="import">Importar</button><button class="b" data-a="export">Exportar</button></div>` });
 }
 
 /* ---------- Login ---------- */
@@ -363,6 +370,10 @@ function logSheet(h) {
   if (h.type === 'mood') return newMood(h);
   const full = h.type === 'count' && h.goal === 'pos' && needed(h) > (v ?? 0) ? `<button class="b" data-a="logv" data-v="${needed(h)}">Completar meta</button>` : '';
   sheet(`${head}<div class="step"><button data-a="step" data-n="-1" aria-label="Diminuir">${ic('minus')}</button><input id="lv" type="number" inputmode="decimal" step="any" min="0" value="${v ?? (h.type === 'weight' ? lastWeight(h) : 0)}" aria-label="Valor"><button data-a="step" data-n="1" aria-label="Aumentar">${ic('plus')}</button></div><p>${h.type === 'weight' ? 'kg' : unitOf(h.unit, 2)}</p>${full}<button class="b l" data-a="logsave">Salvar</button>${rm}`, { h });
+}
+let pf = null;
+function profileSheet() {
+  sheet(`<h2>Meu perfil</h2><button class="pfpic" data-a="pickphoto" aria-label="Escolher foto">${avatar(pf.name || '?', pf.photo, 120)}<i>${ic('camera', 20)}</i></button><p>Seus amigos e colegas de grupo veem seu nome e sua foto.</p><div class="two"><button class="b" data-a="pickphoto">${pf.photo ? 'Trocar foto' : 'Escolher foto'}</button>${pf.photo ? '<button class="b red" data-a="nophoto">Remover</button>' : ''}</div><label class="f pf">Seu nome<input class="in wide" id="pfname" maxlength="40" autocomplete="nickname" value="${esc(pf.name)}"></label><button class="b l" data-a="saveprofile">Salvar</button>`);
 }
 // Registro de humor: o rascunho fica em `md` enquanto o painel está aberto.
 let md = null;
@@ -450,12 +461,14 @@ const A = {
   suggest: d => { const g = SUGGEST[d.g]; draft = newHabit(g.type, Object.values(g.rows)[d.r][d.i]); draftKey = 'h'; go('#/form'); },
   color: d => { draft.color = d.v; render(); },
   dow: d => { const i = +d.i; draft.days = draft.days.includes(i) ? draft.days.filter(x => x !== i) : [...draft.days, i]; render(); },
+  mday: d => { const i = +d.i; draft.mdays = draft.mdays.includes(i) ? draft.mdays.filter(x => x !== i) : [...draft.mdays, i]; render(); },
   savehabit: d => {
     const h = { ...draft, name: draft.name.trim(), target: Number(draft.target), num: Math.round(Number(draft.num)), dur: Math.max(5, Number(draft.dur) || 30) };
-    if (h.type !== 'count') { h.goal = 'pos'; h.period = 'day'; h.unit = 'vez'; if (h.type !== 'journal') { h.target = 1; h.sched = 'every'; } }
+    if (h.type !== 'count') { h.goal = 'pos'; h.period = 'day'; h.unit = 'vez'; if (h.type !== 'journal') h.target = 1; if (h.type === 'quit') h.sched = 'every'; }
     if (h.type === 'journal') { h.time = ''; if (!d.id) h.start = today(); }
     if (!h.name) return toast('Dê um nome ao hábito');
     if (!(h.target > 0) && !(h.goal === 'neg' && h.target === 0)) return toast('A meta precisa ser maior que zero');
+    if (h.sched === 'mdays' && !h.mdays.length) return toast('Escolha pelo menos um dia do mês');
     if (h.sched === 'days' && !h.days.length) return toast('Escolha pelo menos um dia');
     if (h.sched === 'num' && !(h.num >= 1 && h.num <= 7)) return toast('Escolha de 1 a 7 dias por semana');
     if (h.type === 'quit') { const q = L.ymd(new Date(h.quitAt)); h.start = d.id && h.start < q ? h.start : q; }
@@ -520,8 +533,29 @@ const A = {
     try { await Auth.recover(loginMail); toast('Se a conta existir, você vai receber um e-mail.'); } catch (e) { $('#lerr').textContent = e instanceof TypeError ? 'Sem conexão. Verifique a internet.' : e.message; }
   },
   savename: async () => { const n = $('#pname').value.trim(); if (!n) return toast('Digite seu nome'); if (await attempt(() => Social.act('set_name', { p_name: n }))) render(); },
-  editname: () => sheet(`<h2>Seu nome</h2><input class="in wide" id="pname2" maxlength="40" aria-label="Seu nome" value="${esc(Social.me().name)}"><button class="b l" data-a="savename2">Salvar</button>`),
-  savename2: async () => { const n = $('#pname2').value.trim(); if (!n) return toast('Digite seu nome'); if (await attempt(() => Social.act('set_name', { p_name: n }), 'Nome salvo')) { dlg.close(); render(); } },
+  profile: () => {
+    if (!Social.isLoaded()) return toast('Precisa de internet para abrir o perfil');
+    pf = { name: Social.me()?.name ?? '', photo: myPhoto() };
+    profileSheet();
+  },
+  pickphoto: () => {
+    const i = document.createElement('input');
+    i.type = 'file'; i.accept = 'image/*';
+    i.onchange = async () => { try { pf.photo = await shrinkPhoto(i.files[0]); profileSheet(); } catch { toast('Não foi possível usar essa foto. Tente outra.'); } };
+    i.click();
+  },
+  nophoto: () => { pf.photo = null; profileSheet(); },
+  saveprofile: async (d, el) => {
+    const name = pf.name.trim(), photo = pf.photo;
+    if (!name) return toast('Digite seu nome');
+    el.disabled = true;
+    const ok = await attempt(async () => {
+      if (name !== Social.me()?.name) await Social.act('set_name', { p_name: name });
+      if (photo !== myPhoto()) await Social.act('set_photo', { p_photo: photo });
+    }, 'Perfil salvo');
+    el.disabled = false;
+    if (ok) { dlg.close(); if (!editing()) render(); }
+  },
   share: async () => {
     if (navigator.share) { try { await navigator.share({ text: F.shareText() }); } catch { /* cancelado */ } return; }
     try { await navigator.clipboard.writeText(F.shareText()); toast('Convite copiado. Cole na conversa com seu amigo.'); } catch { toast('Seu código: ' + F.myCode()); }
@@ -611,6 +645,7 @@ document.addEventListener('input', e => {
   const el = e.target, f = el.dataset?.f;
   if (el.id === 'mv') { md.value = +el.value; $('#mpct').textContent = el.value + '%'; $('#mscale').innerHTML = moodScale(md.value); }
   else if (el.id === 'mat') md.at = el.value.slice(0, 16);
+  else if (el.id === 'pfname') pf.name = el.value;
   else if (el.id === 'mtext') md.text = el.value;
   else if (el.id === 'ed') draft.html = el.innerHTML;
   else if (f === 'quit') { const t = new Date(el.value).getTime(); if (t <= Date.now()) draft.quitAt = t; }

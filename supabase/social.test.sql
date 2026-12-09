@@ -9,12 +9,18 @@ begin
   execute 'set local role authenticated';
 
   perform set_config('request.jwt.claims', json_build_object('sub', b)::text, true);
+  begin perform public.set_photo('data:image/jpeg;base64,AAAA'); bad := bad || ' foto-sem-perfil'; exception when raise_exception then null; end;
   perform public.set_name('Bia');
+  perform public.set_photo('data:image/jpeg;base64,BBBB');
+  begin perform public.set_photo('data:image/svg+xml;base64,AAAA'); bad := bad || ' foto-invalida'; exception when raise_exception then null; end;
+  begin perform public.photo_ids(); bad := bad || ' funcao-interna-aberta'; exception when insufficient_privilege then null; end;
   code_b := public.social_state()->'me'->>'code';
   perform set_config('request.jwt.claims', json_build_object('sub', c)::text, true);
   perform public.set_name('Caio');
   perform set_config('request.jwt.claims', json_build_object('sub', a)::text, true);
   perform public.set_name('Ana');
+  perform public.set_photo('data:image/jpeg;base64,AAAA');
+  if public.get_photos(array[a, b]) <> jsonb_build_object(a, 'data:image/jpeg;base64,AAAA') then bad := bad || ' estranha-ve-foto'; end if;
 
   -- As tabelas não abrem direto.
   begin perform 1 from public.profiles; bad := bad || ' tabela-aberta'; exception when insufficient_privilege then null; end;
@@ -23,13 +29,18 @@ begin
   -- Pedido pendente não vale como amizade; quem pediu não aceita o próprio pedido.
   perform public.add_friend(left(code_b, 5) || '-' || lower(substr(code_b, 6)));
   perform public.accept_friend(b);
+  if public.get_photos(array[b]) <> '{}' then bad := bad || ' pedido-ja-ve-foto'; end if;
   if (public.social_state()->'friends'->0->>'accepted')::boolean then bad := bad || ' aceitou-o-proprio-pedido'; end if;
   t := public.save_team('{"name":"Teste","color":"#9fa8da","mode":"sum","target":100,"unit":"km","period":"month","start":"2026-01-01","end":""}');
   begin perform public.invite_team(t, b); bad := bad || ' convidou-sem-amizade'; exception when raise_exception then null; end;
   perform public.set_progress(t, current_date, 5);
+  perform public.save_team(jsonb_build_object('id', t, 'name', 'Teste 2', 'color', '#9fa8da', 'mode', 'each', 'target', 3, 'unit', 'vez', 'period', 'week', 'start', '2026-01-01', 'end', ''));
+  s := public.social_state()->'teams'->0;
+  if s->>'period' <> 'week' or s->>'unit' <> 'vez' or s->>'mode' <> 'each' then bad := bad || ' dono-nao-edita'; end if;
 
   perform set_config('request.jwt.claims', json_build_object('sub', b)::text, true);
   perform public.accept_friend(a);
+  if public.get_photos(array[a]) = '{}' or not (public.social_state()->'photos') ? a::text then bad := bad || ' amigo-nao-ve-foto'; end if;
   perform set_config('request.jwt.claims', json_build_object('sub', a)::text, true);
   perform public.invite_team(t, b);
   begin perform public.invite_team(t, c); bad := bad || ' convidou-estranho'; exception when raise_exception then null; end;
@@ -54,10 +65,12 @@ begin
   begin perform public.set_progress(t, current_date, 9); bad := bad || ' estranho-registra'; exception when raise_exception then null; end;
   begin perform public.leave_team(t, b); bad := bad || ' estranho-remove'; exception when raise_exception then null; end;
   s := public.social_state();
+  if public.get_photos(array[a, b]) <> '{}' or s->'photos' <> '{}' then bad := bad || ' estranho-ve-foto'; end if;
   if s->'teams' <> '[]' or s->'friends' <> '[]' then bad := bad || ' estranho-ve'; end if;
 
   -- Sem login, nada roda.
   execute 'set local role anon';
+  begin perform public.get_photos(array[a]); bad := bad || ' anonimo-ve-foto'; exception when insufficient_privilege then null; end;
   begin perform public.social_state(); bad := bad || ' anonimo-entra'; exception when insufficient_privilege then null; end;
 
   -- Quem sai leva o próprio progresso embora.
