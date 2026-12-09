@@ -54,11 +54,13 @@ export const setLog = (habitId, date, value) => {
 export function logsOf(h) {
   if (!idx) {
     idx = {};
-    const n = {};
+    const n = {}, when = {};
     // O humor pode ter vários registros no dia: vale a média.
     for (const l of all('log')) {
       const m = (idx[l.habitId] ??= {}), k = l.habitId + l.date;
       n[k] = (n[k] ?? 0) + 1;
+      // No peso, vale o último registro do dia.
+      if (get(l.habitId)?.type === 'weight') { if (n[k] === 1 || (l.time ?? '') >= when[k]) { m[l.date] = Number(l.value); when[k] = l.time ?? ''; } continue; }
       m[l.date] = n[k] === 1 || get(l.habitId)?.type !== 'mood' ? Number(l.value) : m[l.date] + (Number(l.value) - m[l.date]) / n[k];
     }
     for (const e of all('entry')) if (get(e.habitId)?.type === 'journal') { const m = (idx[e.habitId] ??= {}); m[e.date] = (m[e.date] ?? 0) + 1; }

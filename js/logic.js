@@ -125,3 +125,26 @@ export function teamView(t, date, meId) {
   const doneCount = rows.filter(m => m.value >= t.target).length;
   return { rows, total, mine, doneCount, percent: t.mode === 'sum' ? total / t.target * 100 : rows.length ? doneCount / rows.length * 100 : 0, done: (t.mode === 'sum' ? total : mine) >= t.target };
 }
+
+/* ---- Peso ---- */
+export const stamp = (date, time) => new Date(`${date}T${time}`).getTime();
+export function periodRange(mode, d) {
+  if (mode === 'year') return [d.slice(0, 5) + '01-01', d.slice(0, 5) + '12-31'];
+  if (mode === 'month') return [monthStart(d), monthEnd(d)];
+  if (mode === 'week') return [weekStart(d), addDays(weekStart(d), 6)];
+  return [d, d];
+}
+export function shiftPeriod(mode, d, n) { const [a, b] = periodRange(mode, d); return n > 0 ? addDays(b, 1) : addDays(a, -1); }
+// list: registros em ordem de data.
+export function weightStats(list) {
+  if (!list.length) return { avg: null, min: null, max: null, diff: 0 };
+  const v = list.map(m => Number(m.value));
+  return { avg: v.reduce((a, b) => a + b, 0) / v.length, min: Math.min(...v), max: Math.max(...v), diff: v.at(-1) - v[0] };
+}
+// Quanto mudou desde `from`, partindo do último peso anterior (ou do primeiro no intervalo).
+export function weightChange(list, from) {
+  const inside = list.filter(m => m.date >= from);
+  if (!inside.length) return 0;
+  return inside.at(-1).value - (list.filter(m => m.date < from).at(-1) ?? inside[0]).value;
+}
+export const goalReached = (list, goal) => (list[0].value > goal ? list.at(-1).value <= goal : list.at(-1).value >= goal);

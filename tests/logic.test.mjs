@@ -70,3 +70,12 @@ test('dias fixos do mês, inclusive nos meses curtos, e registro fora do dia mar
   assert.equal(L.rate(x, l, '2026-11-01', T, T), 1);
   assert.equal(L.streak(h({ type: 'weight', sched: 'num', num: 1 }), { '2026-12-06': 80, '2026-12-01': 81 }, T), 2);
 });
+test('peso: estatísticas, variação e meta', () => {
+  const p = (date, value) => ({ date, value }), l = [p('2026-11-01', 100), p('2026-12-04', 98), p('2026-12-09', 97)];
+  assert.equal(L.weightChange(l, '2026-12-03'), -3); assert.equal(L.weightChange(l, '2026-12-10'), 0); assert.equal(L.weightChange([], T), 0);
+  assert.deepEqual(L.weightStats(l.slice(1)), { avg: 97.5, min: 97, max: 98, diff: -1 });
+  assert.equal(L.weightStats([]).avg, null);
+  assert.equal(L.goalReached(l, 97), true); assert.equal(L.goalReached(l, 90), false); assert.equal(L.goalReached(l, 105), false);
+  assert.deepEqual(L.periodRange('month', '2026-02-10'), ['2026-02-01', '2026-02-28']);
+  assert.equal(L.shiftPeriod('month', '2026-12-09', -1), '2026-11-30'); assert.equal(L.shiftPeriod('year', '2026-12-09', 1), '2027-01-01');
+});

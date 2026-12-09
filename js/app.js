@@ -3,6 +3,7 @@ import * as S from './store.js';
 import * as Auth from './auth.js';
 import * as Social from './social.js';
 import * as F from './friends.js';
+import * as W from './weight.js';
 import { avatar, shrinkPhoto, ic, esc, hex, num, unitOf, moodOf, clean, plain, COLORS, UNITS, MOODS, FEEL, SUGGEST } from './ui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -58,7 +59,7 @@ function valueText(h, date) {
   const l = S.logsOf(h);
   if (h.type === 'quit') return elapsed(h);
   if (h.type === 'mood') return l[date] == null ? 'Como você está?' : `${num(l[date])}% (${moodOf(l[date])[2]})`;
-  if (h.type === 'weight') return l[date] == null ? 'Registrar' : `${num(l[date])} kg`;
+  if (h.type === 'weight') return l[date] == null ? 'Registrar' : W.valueText(h, l[date]);
   return `${num(L.total(h, l, date))} / ${num(h.target)} ${unitOf(h.unit, h.target)}`;
 }
 
@@ -134,6 +135,7 @@ function vForm(id) {
     const h = id ? S.get(id) : newHabit('count');
     if (!h) return null;
     draft = { ...newHabit(h.type), ...h }; draftKey = key;
+    if (h.type === 'weight') { draft.wgoalOn = h.wgoal != null; draft.wgoal = h.wgoal == null ? null : W.show(h, h.wgoal); }
   }
   const d = draft, isCount = d.type === 'count', to = id ? `#/habito/${esc(id)}` : '#/novo';
   let body = `<label class="f">Nome<input class="in" data-f="name" maxlength="60" value="${esc(d.name)}" placeholder="Ex.: Ler"></label>${swatches(d.color)}
@@ -143,8 +145,9 @@ function vForm(id) {
   if (d.type === 'journal') body += `<div class="mid">Pelo menos<div>${stepper('target', d.target)}</div>vezes por dia</div>`;
   if (d.type !== 'quit' && (!isCount || d.period === 'day')) body += `<div class="freq">${SCHED.map(([k, t]) => `<label class="radio"><input type="radio" name="sched" data-f="sched" data-r value="${k}" ${d.sched === k ? 'checked' : ''}>${t}</label>`).join('')}
 ${d.sched === 'days' ? `<div class="days">${DIAS.map((x, i) => `<button class="${d.days.includes(i) ? 'on' : ''}" aria-pressed="${d.days.includes(i)}" data-a="dow" data-i="${i}">${x}</button>`).join('')}</div>` : ''}${d.sched === 'num' ? `<div class="mid">${stepper('num', d.num, 1)}</div>` : ''}${d.sched === 'mdays' ? `<div class="days mdays">${L.range('2026-01-01', '2026-01-31').map((x, i) => `<button class="${d.mdays.includes(i + 1) ? 'on' : ''}" aria-pressed="${d.mdays.includes(i + 1)}" data-a="mday" data-i="${i + 1}">${i + 1}</button>`).join('')}</div><p class="hint">Nos meses mais curtos, os dias 29, 30 e 31 valem no último dia.</p>` : ''}</div>`;
+  if (d.type === 'weight') body += W.formFields(d, stepper, opts);
   if (d.type === 'quit') body += `<label class="f">Parei em<input class="in" type="datetime-local" data-f="quit" value="${dtLocal(d.quitAt)}" style="width:230px"></label>`;
-  else if (d.type !== 'journal') body += `<label class="f">Começa em<input class="in" type="date" data-f="start" value="${esc(d.start)}"></label><label class="f">Horário no calendário<input class="in" type="time" data-f="time" value="${esc(d.time)}"></label><label class="f">Duração (minutos)<input class="in" type="number" min="5" data-f="dur" value="${esc(d.dur)}"></label>`;
+  else if (d.type !== 'journal' && d.type !== 'weight') body += `<label class="f">Começa em<input class="in" type="date" data-f="start" value="${esc(d.start)}"></label><label class="f">Horário no calendário<input class="in" type="time" data-f="time" value="${esc(d.time)}"></label><label class="f">Duração (minutos)<input class="in" type="number" min="5" data-f="dur" value="${esc(d.dur)}"></label>`;
   return page({ col: d.color, left: back(to), title: `<small>${id ? 'Editar hábito' : 'Novo hábito'}</small><span id="hname">${esc(d.name) || 'Personalizado'}</span>`, body, foot: footer(to, 'savehabit', id ?? '') });
 }
 
@@ -165,12 +168,12 @@ const pct = r => (r == null ? '–' : Math.round(r * 100) + '%');
 function vHabit(id) {
   const h = S.get(id);
   if (!h) return null;
+  if (h.type === 'weight') return page({ col: h.color, left: back('#/hoje'), title: `${esc(h.name)}<small>${goalText(h)}</small>`, right: dots('hmenu', `data-id="${esc(id)}"`), ...W.view(h, today()) });
   const l = S.logsOf(h), td = today(), ds = Object.keys(l).sort(), hist = ds.slice(-12).reverse();
   let stats;
   if (h.type === 'quit') stats = [[elapsed(h), 'sem recaída'], [ds.length, 'recaídas'], [pct(L.rate(h, l, h.start, td, td)), 'dias sem recaída']];
-  else if (h.type === 'weight') { const a = l[ds[0]], b = l[ds.at(-1)]; stats = [[b == null ? '–' : num(b) + ' kg', 'atual'], [a == null ? '–' : num(a) + ' kg', 'inicial'], [a == null ? '–' : (b > a ? '+' : '') + num(b - a) + ' kg', 'variação']]; }
   else stats = [[L.streak(h, l, td), 'sequência'], [pct(L.rate(h, l, L.addDays(td, -29), td, td)), 'últimos 30 dias'], [pct(L.rate(h, l, h.start, td, td)), 'desde o início']];
-  const show = d => (h.type === 'quit' ? 'Recaída' : h.type === 'weight' ? num(l[d]) + ' kg' : `${num(l[d])} ${unitOf(h.unit, l[d])}`);
+  const show = d => (h.type === 'quit' ? 'Recaída' : `${num(l[d])} ${unitOf(h.unit, l[d])}`);
   return page({
     col: h.color, left: back('#/hoje'), title: `${esc(h.name)}<small>${goalText(h)}</small>`, right: dots('hmenu', `data-id="${esc(id)}"`),
     body: `<div class="stats">${stats.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</div>
@@ -358,39 +361,43 @@ function teamSheet(t) {
 let ctx = null;
 function sheet(html, c = null) { ctx = c; dlg.innerHTML = `<div class="dl">${html}</div>`; if (!dlg.open) dlg.showModal(); }
 const ask = (title, text, label, fn) => sheet(`<h2>${esc(title)}</h2><p>${esc(text)}</p><button class="b red" data-a="yes">${esc(label)}</button><button class="b" data-a="close">Cancelar</button>`, { fn });
-const lastWeight = h => { const l = S.logsOf(h), k = Object.keys(l).sort().at(-1); return k ? l[k] : 70; };
 // Valor do dia que completa a meta do período.
 const needed = h => { const l = S.logsOf(h); return Math.max(0, h.target - L.total(h, l, sel) + (l[sel] ?? 0)); };
 function logSheet(h) {
   if (sel > today()) return toast('Esse dia ainda não chegou');
+  if (h.type === 'weight') return newRecord(h);
   if (sel < h.start) return toast('O hábito começa depois desse dia');
   if (h.type === 'journal') { draftKey = ''; return go(`#/entrada/nova/${h.id}`); }
   const v = S.logsOf(h)[sel], head = `<h2>${esc(h.name)}</h2><p>${sel === today() ? 'Hoje' : dm(sel)}</p>`;
   const rm = v == null ? '' : '<button class="b red" data-a="clearlog">Apagar registro</button>';
-  if (h.type === 'mood') return newMood(h);
+  if (h.type === 'mood') return newRecord(h);
   const full = h.type === 'count' && h.goal === 'pos' && needed(h) > (v ?? 0) ? `<button class="b" data-a="logv" data-v="${needed(h)}">Completar meta</button>` : '';
-  sheet(`${head}<div class="step"><button data-a="step" data-n="-1" aria-label="Diminuir">${ic('minus')}</button><input id="lv" type="number" inputmode="decimal" step="any" min="0" value="${v ?? (h.type === 'weight' ? lastWeight(h) : 0)}" aria-label="Valor"><button data-a="step" data-n="1" aria-label="Aumentar">${ic('plus')}</button></div><p>${h.type === 'weight' ? 'kg' : unitOf(h.unit, 2)}</p>${full}<button class="b l" data-a="logsave">Salvar</button>${rm}`, { h });
+  sheet(`${head}<div class="step"><button data-a="step" data-n="-1" aria-label="Diminuir">${ic('minus')}</button><input id="lv" type="number" inputmode="decimal" step="any" min="0" value="${v ?? 0}" aria-label="Valor"><button data-a="step" data-n="1" aria-label="Aumentar">${ic('plus')}</button></div><p>${unitOf(h.unit, 2)}</p>${full}<button class="b l" data-a="logsave">Salvar</button>${rm}`, { h });
 }
 let pf = null;
 function profileSheet() {
   sheet(`<h2>Meu perfil</h2><button class="pfpic" data-a="pickphoto" aria-label="Escolher foto">${avatar(pf.name || '?', pf.photo, 120)}<i>${ic('camera', 20)}</i></button><p>Seus amigos e colegas de grupo veem seu nome e sua foto.</p><div class="two"><button class="b" data-a="pickphoto">${pf.photo ? 'Trocar foto' : 'Escolher foto'}</button>${pf.photo ? '<button class="b red" data-a="nophoto">Remover</button>' : ''}</div><label class="f pf">Seu nome<input class="in wide" id="pfname" maxlength="40" autocomplete="nickname" value="${esc(pf.name)}"></label><button class="b l" data-a="saveprofile">Salvar</button>`);
 }
-// Registro de humor: o rascunho fica em `md` enquanto o painel está aberto.
+// Registro de humor ou de peso: o rascunho fica em `md` enquanto o painel está aberto.
 let md = null;
-function newMood(h) {
-  md = { hid: h.id, color: h.color, id: '', value: 50, tags: [], at: `${sel}T${nowHM()}`, entryId: '', note: null, text: '' };
-  moodSheet();
+function newRecord(h) {
+  const w = h.type === 'weight' ? W.last(h) : null;
+  md = { type: h.type, unit: W.unit(h), hid: h.id, color: h.color, id: '', value: h.type === 'mood' ? 50 : w ? W.show(h, w.value) : '', tags: [], at: `${sel}T${nowHM()}`, entryId: '', note: null, text: '' };
+  recordSheet();
 }
 const moodScale = v => MOODS.map(m => `<button data-a="mset" data-v="${m[0] + 10}" class="${moodOf(v) === m ? 'on' : ''}">${m[2]}</button>`).join('');
-function moodSheet() {
-  const e = S.get(md.entryId), at = $('.tags', dlg)?.scrollLeft ?? 0;
-  sheet(`<div class="mood" style="--c:${hex(md.color)}"><h2>${md.id ? 'Registro de humor' : 'Novo registro de humor'}</h2>
-<section><label for="mv">Em uma escala de 0 a 100, como você se sente?</label><output id="mpct">${num(md.value)}%</output><input id="mv" type="range" min="0" max="100" value="${md.value}"><div class="scale" id="mscale">${moodScale(md.value)}</div></section>
+const whenField = () => `<input class="in" id="mat" type="datetime-local" aria-label="Data e hora" max="${today()}T23:59" value="${md.at}">`;
+const moodPart = () => `<section><label for="mv">Em uma escala de 0 a 100, como você se sente?</label><output id="mpct">${num(md.value)}%</output><input id="mv" type="range" min="0" max="100" value="${md.value}"><div class="scale" id="mscale">${moodScale(md.value)}</div></section>
 <section><p>O que está influenciando este sentimento?</p><div class="tagbox"><div class="tags">${FEEL.map(t => `<button data-a="mtag" data-t="${t}" class="${md.tags.includes(t) ? 'on' : ''}" aria-pressed="${md.tags.includes(t)}">${t}</button>`).join('')}</div><button class="more" data-a="mmore" aria-label="Ver mais opções">${ic('right', 22)}</button></div></section>
-<section><label for="mat">Quando você se sentiu assim?</label><input class="in" id="mat" type="datetime-local" max="${today()}T23:59" value="${md.at}"></section>
+<section><p>Quando você se sentiu assim?</p>${whenField()}</section>`;
+const weightPart = () => `<section><div class="wfield"><div class="step"><button data-a="step" data-n="-0.1" aria-label="Diminuir">${ic('down', 20)}</button><input id="mw" type="number" inputmode="decimal" step="any" min="0" value="${esc(md.value)}" aria-label="Peso"><button data-a="step" data-n="0.1" aria-label="Aumentar">${ic('up', 20)}</button></div><b>${md.unit}</b></div><p>em</p>${whenField()}</section>`;
+function recordSheet() {
+  const e = S.get(md.entryId), at = $('.tags', dlg)?.scrollLeft ?? 0;
+  sheet(`<div class="mood" style="--c:${hex(md.color)}"><h2>${md.id ? 'Registro' : 'Novo registro'} de ${md.type === 'weight' ? 'peso' : 'humor'}</h2>
+${md.type === 'weight' ? weightPart() : moodPart()}
 <section>${md.note ? `<textarea class="in" id="mtext" aria-label="Nota do diário" placeholder="Escreva sua nota">${esc(md.text)}</textarea><button class="link" data-a="mnote">Descartar nota</button>` : `<div class="att">${e ? `<span class="b">${ic('note', 20)}<span>${esc(plain(e.html).slice(0, 60))}</span></span><button class="sq" data-a="munlink" aria-label="Tirar nota">${ic('x', 20)}</button>` : `<button class="b" data-a="mattach">Anexar uma nota do diário</button><button class="sq" data-a="mnote" aria-label="Escrever nova nota" title="Escrever nova nota">${ic('pen', 24)}</button>`}</div>`}</section>
 <div class="mfoot"><button class="b" data-a="close">${ic('x', 20)}Cancelar</button><button class="b l" data-a="msave">${ic('save', 20)}Salvar</button>${md.id ? '<button class="b red" data-a="mdel">Apagar registro</button>' : ''}</div></div>`);
-  $('.tags', dlg).scrollLeft = at;
+  if ($('.tags', dlg)) $('.tags', dlg).scrollLeft = at;
   tagArrow();
 }
 function tagArrow() {
@@ -422,34 +429,42 @@ const A = {
   },
   todo: d => { const t = S.get(d.id); S.put({ ...t, done: !t.done, doneAt: t.done ? '' : today() }); },
   log: d => logSheet(S.get(d.id)),
+  wtab: d => { W.setTab(d.k); render(); },
+  wmode: d => { W.setMode(d.m); render(); },
+  wmove: d => { W.move(+d.n, today()); render(); },
   mset: d => { md.value = +d.v; $('#mv').value = d.v; $('#mpct').textContent = d.v + '%'; $('#mscale').innerHTML = moodScale(md.value); },
   mtag: (d, el) => { const on = !md.tags.includes(d.t); md.tags = on ? [...md.tags, d.t] : md.tags.filter(t => t !== d.t); el.classList.toggle('on', on); el.setAttribute('aria-pressed', on); },
   mmore: () => $('.tags', dlg).scrollBy({ left: 180, behavior: 'smooth' }),
-  mnote: () => { md.note = !md.note; md.text = ''; moodSheet(); if (md.note) $('#mtext').focus(); },
-  munlink: () => { md.entryId = ''; moodSheet(); },
+  mnote: () => { md.note = !md.note; md.text = ''; recordSheet(); if (md.note) $('#mtext').focus(); },
+  munlink: () => { md.entryId = ''; recordSheet(); },
   mattach: () => {
     const es = S.all('entry').sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).slice(0, 30);
     sheet(`<h2>Anexar nota do diário</h2>${es.map(e => `<button class="b note" data-a="mlink" data-id="${esc(e.id)}"><small>${dm(e.date)}, ${esc(e.time)}</small><span>${esc(plain(e.html).slice(0, 80))}</span></button>`).join('') || '<p>Você ainda não escreveu no diário.</p>'}<button class="b" data-a="mback">Voltar</button>`);
   },
-  mlink: d => { md.entryId = d.id; moodSheet(); },
-  mback: () => moodSheet(),
+  mlink: d => { md.entryId = d.id; recordSheet(); },
+  mback: () => recordSheet(),
   medit: d => {
     const m = S.get(d.id), h = m && S.get(m.habitId);
     if (!h) return;
-    md = { hid: h.id, color: h.color, id: m.id, value: Number(m.value), tags: m.tags ?? [], at: `${m.date}T${m.time ?? '12:00'}`, entryId: m.entryId ?? '', note: null, text: '' };
-    moodSheet();
+    md = { type: h.type, unit: W.unit(h), hid: h.id, color: h.color, id: m.id, value: h.type === 'weight' ? W.show(h, Number(m.value)) : Number(m.value), tags: m.tags ?? [], at: `${m.date}T${m.time ?? '12:00'}`, entryId: m.entryId ?? '', note: null, text: '' };
+    recordSheet();
   },
   msave: () => {
     const h = S.get(md.hid), [date, time] = md.at.split('T');
     if (!h) return dlg.close();
     if (!date || !time) return toast('Escolha a data e a hora');
     if (date > today()) return toast('Esse dia ainda não chegou');
-    if (date < h.start) return toast('O hábito começa depois desse dia');
+    const weight = h.type === 'weight', n = Number(md.value);
+    if (weight && !(n > 0 && n < 2000)) return toast('Digite o peso');
+    if (date < h.start) {
+      if (!weight) return toast('O hábito começa depois desse dia');
+      S.put({ ...h, start: date }); // peso antigo também conta
+    }
     const text = md.note ? md.text.trim() : '';
     let entryId = S.get(md.entryId) ? md.entryId : '';
     if (text) { entryId = S.uidNew(); S.put({ id: entryId, kind: 'entry', html: text.split('\n').map(l => `<div>${esc(l) || '<br>'}</div>`).join(''), date, time, habitId: h.id }); }
-    S.put({ id: md.id || `log:${h.id}:${S.uidNew()}`, kind: 'log', habitId: h.id, date, time, value: md.value, tags: md.tags, entryId });
-    dlg.close(); toast('Humor registrado');
+    S.put({ id: md.id || `log:${h.id}:${S.uidNew()}`, kind: 'log', habitId: h.id, date, time, value: weight ? W.toKg(h, n) : md.value, ...(weight ? {} : { tags: md.tags }), entryId });
+    dlg.close(); toast(weight ? 'Peso registrado' : 'Humor registrado');
   },
   mdel: () => { const id = md.id; ask('Apagar registro?', 'Não dá para desfazer.', 'Apagar', () => S.del([id])); },
   logv: d => setValue(+d.v),
@@ -465,9 +480,14 @@ const A = {
   savehabit: d => {
     const h = { ...draft, name: draft.name.trim(), target: Number(draft.target), num: Math.round(Number(draft.num)), dur: Math.max(5, Number(draft.dur) || 30) };
     if (h.type !== 'count') { h.goal = 'pos'; h.period = 'day'; h.unit = 'vez'; if (h.type !== 'journal') h.target = 1; if (h.type === 'quit') h.sched = 'every'; }
-    if (h.type === 'journal') { h.time = ''; if (!d.id) h.start = today(); }
+    if (h.type === 'journal' || h.type === 'weight') { h.time = ''; if (!d.id) h.start = today(); }
     if (!h.name) return toast('Dê um nome ao hábito');
     if (!(h.target > 0) && !(h.goal === 'neg' && h.target === 0)) return toast('A meta precisa ser maior que zero');
+    if (h.type === 'weight') {
+      if (h.wgoalOn && !(Number(h.wgoal) > 0)) return toast('A meta de peso precisa ser maior que zero');
+      h.wgoal = h.wgoalOn ? W.toKg(h, Number(h.wgoal)) : null; h.wunit = W.unit(h);
+    }
+    delete h.wgoalOn;
     if (h.sched === 'mdays' && !h.mdays.length) return toast('Escolha pelo menos um dia do mês');
     if (h.sched === 'days' && !h.days.length) return toast('Escolha pelo menos um dia');
     if (h.sched === 'num' && !(h.num >= 1 && h.num <= 7)) return toast('Escolha de 1 a 7 dias por semana');
@@ -614,6 +634,7 @@ addEventListener('hashchange', () => {
   if (r !== 'form') draftKey = '';
   if (r !== 'novo') find = '';
   hmonth = sel;
+  W.reset();
   render();
 });
 document.addEventListener('click', e => {
@@ -644,12 +665,15 @@ document.addEventListener('keydown', e => {
 document.addEventListener('input', e => {
   const el = e.target, f = el.dataset?.f;
   if (el.id === 'mv') { md.value = +el.value; $('#mpct').textContent = el.value + '%'; $('#mscale').innerHTML = moodScale(md.value); }
+  else if (el.id === 'mw') md.value = el.value;
   else if (el.id === 'mat') md.at = el.value.slice(0, 16);
   else if (el.id === 'pfname') pf.name = el.value;
   else if (el.id === 'mtext') md.text = el.value;
   else if (el.id === 'ed') draft.html = el.innerHTML;
   else if (f === 'quit') { const t = new Date(el.value).getTime(); if (t <= Date.now()) draft.quitAt = t; }
+  else if (f === 'wgoalOn') { draft.wgoalOn = el.checked; draft.wgoal ??= W.convert(80, 'kg', W.unit(draft)); render(); }
   else if (f && draft) {
+    if (f === 'wunit' && draft.wgoal) draft.wgoal = W.convert(Number(draft.wgoal), W.unit(draft), el.value);
     draft[f] = el.value;
     if (f === 'name' && $('#hname')) $('#hname').textContent = el.value || 'Personalizado';
     if ('r' in el.dataset) render();
