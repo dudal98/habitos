@@ -13,7 +13,7 @@ export const myCode = () => code(Social.me().code);
 const sec = (icon, t) => `<div class="sec">${ic(icon, 20)}<span>${t}</span></div>`;
 const row = (id, name, right) => `<div class="row plain">${avatar(name, Social.photo(id))}<span class="t">${esc(name)}</span>${right}</div>`;
 const small = (a, label, data, cls = '') => `<button class="mini ${cls}" data-a="${a}" ${data}>${label}</button>`;
-const bar = (p, color) => `<div class="pbar" style="--c:${hex(color)}" role="progressbar" aria-valuenow="${Math.round(p)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.min(100, p)}%"></i></div>`;
+export const bar = (p, color) => `<div class="pbar" style="--c:${hex(color)}" role="progressbar" aria-valuenow="${Math.round(p)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.min(100, p)}%"></i></div>`;
 
 const summary = (t, v) => (t.mode === 'sum' ? `${num(v.total)} / ${num(t.target)} ${esc(unitOf(t.unit, Number(t.target)))}` : `${v.doneCount} de ${v.rows.length} cumpriram`);
 function card(t) {

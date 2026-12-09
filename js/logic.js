@@ -191,3 +191,11 @@ export function weightChange(list, from) {
   return inside.at(-1).value - (list.filter(m => m.date < from).at(-1) ?? inside[0]).value;
 }
 export const goalReached = (list, goal) => (list[0].value > goal ? list.at(-1).value <= goal : list.at(-1).value >= goal);
+
+// list: [valor, aconteceu?]. Precisa de pelo menos 3 de cada lado.
+export function contrast(list) {
+  const a = list.filter(x => x[1]).map(x => x[0]), b = list.filter(x => !x[1]).map(x => x[0]);
+  if (a.length < 3 || b.length < 3) return null;
+  const mean = v => v.reduce((s, x) => s + x, 0) / v.length, yes = mean(a), no = mean(b);
+  return { yes, no, diff: yes - no };
+}

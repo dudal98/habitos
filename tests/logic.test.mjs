@@ -110,3 +110,7 @@ test('maior sequência e medalhas', () => {
   assert.equal(L.bestStreak(h({ period: 'week', target: 2 }), { '2026-11-01': 2, '2026-11-09': 2 }, T), 2);
   assert.equal(L.bestStreak(h({ sched: 'num', num: 1 }), { '2026-11-02': 1, '2026-11-09': 1, '2026-11-30': 1 }, T), 2);
 });
+test('comparação de humor', () => {
+  assert.equal(L.contrast([[80, true], [70, true], [40, false], [40, false], [40, false]]), null);
+  assert.deepEqual(L.contrast([[80, true], [70, true], [60, true], [40, false], [50, false], [60, false]]), { yes: 70, no: 50, diff: 20 });
+});

@@ -105,7 +105,8 @@ function vToday() {
   const alert = news() ? `<button class="alert" data-a="go" data-to="#/amigos">${ic('people', 20)}<span>${news() === 1 ? '1 convite esperando' : news() + ' convites esperando'}</span>${ic('right', 18)}</button>` : '';
   const teamSec = section('team', 'people', 'Metas do grupo', teams.map(teamRow).join(''), teams.filter(t => !L.teamView(t, sel, Social.me()?.id).done).length, teams.length);
   const rest = L.isOff(sel) ? `<div class="alert off">${ic('rest', 20)}<span>Dia de folga. Nada conta contra sua sequência.</span><button data-a="unrest">Remover</button></div>` : '';
-  const body = alert + rest + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
+  const recap = sel === td && L.dow(td) < 2 && local('habitos.semana', '') !== lastWeek() && weekData(lastWeek()).rate != null ? `<button class="alert" data-a="go" data-to="#/semana">${ic('week', 20)}<span>O resumo da sua semana está pronto</span>${ic('right', 18)}</button>` : '';
+  const body = alert + recap + rest + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
     groups.map(([k, t, f]) => { const g = due.filter(f); return section(k, k === 'quit' ? 'ban' : 'rows', t, g.map(habitRow).join(''), g.filter(h => !L.isDone(h, S.logsOf(h), sel)).length, g.length); }).join('') + teamSec + section('later', 'rows', 'Hábitos que começaram depois', later.map(habitRow).join(''), later.length, later.length);
   return page({
     left: burger + btn('go', 'chart', 'Relatórios', 'sq bare', 'data-to="#/relatorios"'),
@@ -168,7 +169,7 @@ const moodRow = m => `<div class="row" tabindex="0" role="button" data-a="medit"
 function moodHistory(h) {
   const logs = S.moodLogs(h.id), month = logs.filter(m => m.date.slice(0, 7) === hmonth.slice(0, 7));
   const dist = [...MOODS].reverse().map(([n, e, t]) => { const k = month.filter(m => moodOf(m.value)[0] === n).length; return `<div><span>${e} ${t}</span><span>${k} (${month.length ? Math.round(k / month.length * 100) : 0}%)</span></div>`; }).join('');
-  return `<div class="dist">${dist}</div>${logs.length ? `<div class="sec">${ic('rows', 20)}<span>Últimos registros</span></div><div class="list">${logs.slice(0, 20).map(moodRow).join('')}</div>` : ''}`;
+  return `<div class="dist">${dist}</div>${moodLinks(h)}${logs.length ? `<div class="sec">${ic('rows', 20)}<span>Últimos registros</span></div><div class="list">${logs.slice(0, 20).map(moodRow).join('')}</div>` : ''}`;
 }
 /* ---------- Conquistas ---------- */
 const MEDAL = ['🥉', '🥈', '🥇', '🏆'], MNAME = ['a medalha de bronze', 'a medalha de prata', 'a medalha de ouro', 'o troféu'];
@@ -186,6 +187,18 @@ function checkMedals(local) {
   for (const h of habits()) { const m = L.medals(h, S.logsOf(h), today()); cur[h.id] = Math.max(m.won, old?.[h.id] ?? 0); if (local && old && m.won > (old[h.id] ?? m.won)) hit = [h, m]; }
   save(key, cur);
   if (hit) { const [h, m] = hit; sheet(`<div class="win">${MEDAL[m.won - 1]}</div><h2>Você ganhou ${MNAME[m.won - 1]}!</h2><p><b>${esc(h.name)}</b>: ${runText(m.tiers[m.won - 1], m)} em sequência</p><button class="b l" data-a="close">Continuar</button>`); }
+}
+// Compara o humor nos dias com e sem cada coisa.
+function moodLinks(h) {
+  const moods = S.logsOf(h), logs = S.moodLogs(h.id), out = [];
+  for (const x of habits()) {
+    if (!['count', 'journal'].includes(x.type)) continue;
+    const l = S.logsOf(x), days = Object.keys(moods).filter(d => (d < today() || l[d] > 0) && d >= x.start && (l[d] > 0 || L.isDue(x, d)));
+    out.push([`Dias com <b>${esc(x.name)}</b>`, L.contrast(days.map(d => [moods[d], l[d] > 0])), x.color]);
+  }
+  for (const t of FEEL) out.push([`Quando marca <b>${t}</b>`, L.contrast(logs.filter(m => m.tags).map(m => [Number(m.value), m.tags.includes(t)])), h.color]);
+  const list = out.filter(x => x[1] && Math.abs(x[1].diff) >= 3).sort((a, b) => Math.abs(b[1].diff) - Math.abs(a[1].diff)).slice(0, 8);
+  return `<div class="sec">${ic('chart', 20)}<span>O que mexe com seu humor</span></div>${list.length ? `<div class="list">${list.map(([t, c]) => `<div class="row plain"><span class="t">${t}<small>média ${Math.round(c.yes)}% · sem isso, ${Math.round(c.no)}%</small></span><span class="v ${c.diff > 0 ? 'good' : 'late'}">${c.diff > 0 ? '+' : '−'}${Math.abs(Math.round(c.diff))} pontos</span></div>`).join('')}</div><p class="hint">É uma comparação dos seus registros. Não prova que uma coisa causa a outra.</p>` : `<p class="hint">${Object.keys(moods).length < 6 ? 'Continue registrando seu humor' : 'Ainda não apareceu nenhuma diferença clara'}. A comparação precisa de pelo menos 3 registros com e 3 sem cada hábito ou sentimento.</p>`}`;
 }
 const pct = r => (r == null ? '–' : Math.round(r * 100) + '%');
 function vHabit(id) {
@@ -306,9 +319,36 @@ function vRep() {
     return [r ?? -1, `<div class="rep" style="--c:${hex(h.color)}" tabindex="0" role="link" data-a="go" data-to="#/habito/${esc(h.id)}"><div><i>${ic('check', 13)}</i><span>${esc(h.name)} – ${goalText(h)}</span><em>${pct(r)}</em></div>${g}</div>`];
   }).sort((x, z) => z[0] - x[0]).map(x => x[1]).join('');
   return page({
-    left: btn('go', 'x', 'Fechar', 'sq bare', 'data-to="#/hoje"'), title: 'Relatórios',
+    left: btn('go', 'x', 'Fechar', 'sq bare', 'data-to="#/hoje"'), title: 'Relatórios', right: btn('go', 'week', 'Resumo da semana', 'sq bare', 'data-to="#/semana"'),
     extra: `<div class="seg w">${[['week', 'Semana'], ['month', 'Mês'], ['year', 'Ano']].map(([k, t]) => `<button data-a="rmode" data-m="${k}" class="${mode === k ? 'on' : ''}" aria-pressed="${mode === k}">${ic(k, 20)}${t}</button>`).join('')}</div><div class="seg"><span>${lab}</span>${btn('rnav', 'left', 'Anterior', '', 'data-n="-1"')}<button data-a="rnav" data-n="0" class="${td >= a && td <= b ? 'on' : ''}">Hoje</button>${btn('rnav', 'right', 'Próximo', '', 'data-n="1"')}</div>`,
     body: rows || '<div class="empty"><b>Nenhum hábito ainda</b>Crie um hábito para ver o relatório</div>',
+  });
+}
+
+/* ---------- Resumo da semana ---------- */
+const avg = v => (v.length ? v.reduce((a, b) => a + b, 0) / v.length : null);
+function weekData(ws) {
+  const td = today(), we = L.addDays(ws, 6), inWeek = d => d >= ws && d <= we;
+  // Hábito mensal não fecha na semana.
+  const rows = habits().filter(h => L.periodOf(h) !== 'month').map(h => [h, L.rate(h, S.logsOf(h), ws, we, td)]).filter(x => x[1] != null).sort((a, b) => b[1] - a[1]);
+  const moods = habits().filter(h => h.type === 'mood').flatMap(h => Object.entries(S.logsOf(h)).filter(([d]) => inWeek(d)).map(x => x[1]));
+  return { we, rows, rate: avg(rows.map(x => x[1])), mood: avg(moods), todos: S.all('todo').filter(t => t.done && inWeek(t.doneAt || t.date)).length, notes: S.all('entry').filter(e => inWeek(e.date)).length };
+}
+const lastWeek = () => L.addDays(L.weekStart(today()), -7);
+function vWeek(date) {
+  const td = today(), ws = L.weekStart(/^\d{4}-\d\d-\d\d$/.test(date) && date <= td ? date : lastWeek()), w = weekData(ws), p = weekData(L.addDays(ws, -7)), now = L.weekStart(td) === ws;
+  if (ws === lastWeek()) save('habitos.semana', ws);
+  const than = (a, b, unit) => { if (a == null || b == null) return ''; const d = Math.round(a) - Math.round(b); return d ? `${d > 0 ? '▲' : '▼'} ${Math.abs(d)} ${Math.abs(d) === 1 ? unit : unit + 's'} ${d > 0 ? 'acima' : 'abaixo'} da semana anterior` : 'Igual à semana anterior'; };
+  const best = habits().map(h => [h, L.streak(h, S.logsOf(h), td)]).sort((a, b) => b[1] - a[1])[0];
+  const pc100 = w.rate == null ? 0 : w.rate * 100, msg = w.rate == null ? '' : pc100 >= 90 ? 'Semana excelente!' : pc100 >= 70 ? 'Boa semana!' : pc100 >= 40 ? 'Dá para melhorar na próxima.' : 'Toda semana é um recomeço.';
+  return page({
+    left: back('#/relatorios'), title: 'Resumo da semana',
+    extra: `<div class="seg">${btn('go', 'left', 'Semana anterior', '', `data-to="#/semana/${L.addDays(ws, -7)}"`)}<span>${dm(ws)} – ${dm(w.we)}</span>${now ? '' : btn('go', 'right', 'Próxima semana', '', `data-to="#/semana/${L.addDays(ws, 7)}"`)}</div>`,
+    body: w.rate == null && !w.todos && !w.notes && w.mood == null ? '<div class="empty"><b>Nada nesta semana</b>Não há registros para resumir</div>' : `<div class="big"><b>${pct(w.rate)}</b><span>das metas cumpridas${now ? ' até agora' : ''}</span>${F.bar(pc100, '#9fa8da')}<p>${msg}</p><span>${than(w.rate == null ? null : pc100, p.rate == null ? null : p.rate * 100, 'ponto')}</span></div>
+<div class="stats"><div><b>${w.todos}</b>${w.todos === 1 ? 'tarefa feita' : 'tarefas feitas'}</div><div><b>${w.notes}</b>${w.notes === 1 ? 'nota no diário' : 'notas no diário'}</div><div><b>${w.mood == null ? '–' : Math.round(w.mood) + '%'}</b>humor médio</div></div>
+${w.mood != null && p.mood != null ? `<p class="hint">${moodOf(w.mood)[1]} Humor: ${than(w.mood, p.mood, 'ponto').toLowerCase()}</p>` : ''}
+${best?.[1] ? `<p class="hint">🔥 Sua maior sequência agora é de <b>${esc(best[0].name)}</b>: ${runText(best[1], L.medals(best[0], S.logsOf(best[0]), td))}.</p>` : ''}
+${w.rows.length ? `<div class="sec">${ic('rows', 20)}<span>Hábitos</span></div><div class="list">${w.rows.map(([h, v]) => `<div class="row" tabindex="0" role="link" data-a="go" data-to="#/habito/${esc(h.id)}" style="--c:${hex(h.color)}"><span class="pill">${esc(h.name)}</span><span class="t">${F.bar(v * 100, h.color)}</span><span class="v">${pct(v)}</span></div>`).join('')}</div>` : ''}`,
   });
 }
 
@@ -695,7 +735,7 @@ const A = {
 };
 
 /* ---------- Rotas e eventos ---------- */
-const VIEWS = { hoje: vToday, novo: vNew, form: () => vForm(), editar: vForm, habito: vHabit, tarefa: vTodo, diario: vJournal, entrada: vEntry, calendario: vCal, relatorios: vRep, conquistas: vMedals, cronometro: vTimer, arquivados: vArch, config: vCfg, amigos: vFriends, grupo: vTeam, novogrupo: () => vTeamForm(), editargrupo: vTeamForm };
+const VIEWS = { hoje: vToday, novo: vNew, form: () => vForm(), editar: vForm, habito: vHabit, tarefa: vTodo, diario: vJournal, entrada: vEntry, calendario: vCal, relatorios: vRep, conquistas: vMedals, semana: vWeek, cronometro: vTimer, arquivados: vArch, config: vCfg, amigos: vFriends, grupo: vTeam, novogrupo: () => vTeamForm(), editargrupo: vTeamForm };
 let lastHash = null;
 function render() {
   if (recovery?.token || !Auth.user()) {

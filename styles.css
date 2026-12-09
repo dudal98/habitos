@@ -49,6 +49,8 @@ main.fab-room{padding-bottom:110px}
 .meta{text-align:right;font-size:13px;color:var(--mut);flex:none}
 .meta div{display:flex;gap:4px;justify-content:flex-end}
 .late{color:#f08a8a}
+.good{color:#8fd694}
+.big p{margin:4px 0}
 .empty{text-align:center;color:var(--mut);padding:24vh 24px 0}
 .empty b{display:block;color:var(--text);font-weight:500;font-size:18px;margin-bottom:6px}
 .fab{position:absolute;right:18px;bottom:calc(env(safe-area-inset-bottom) + 20px);width:62px;height:62px;border-radius:50%;background:var(--btn);display:grid;place-items:center;box-shadow:0 2px 16px #0009;z-index:3}
