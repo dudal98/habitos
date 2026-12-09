@@ -7,7 +7,7 @@ import * as W from './weight.js';
 import * as Push from './push.js';
 import * as Photos from './photos.js';
 import * as Ics from './ics.js';
-import { yearData, yearOf, inSeason } from './year.js';
+import { MONTHS, yearData, yearOf, inSeason } from './year.js';
 import * as Story from './story.js';
 import { VERSION, DATE } from './version.js';
 import { NEWS } from './news.js';
@@ -72,7 +72,7 @@ function valueText(h, date) {
 }
 
 /* ---------- Hoje ---------- */
-const RG = c => `<rect x="2" y="2" width="40" height="40" rx="9" fill="none" stroke="${c}" stroke-width="3.5" pathLength="100" stroke-dasharray="19 6" stroke-dashoffset="-3"/>`;
+const RG = c => `<rect x="2" y="2" width="40" height="40" rx="20" fill="none" stroke="${c}" stroke-width="3.5" pathLength="100" stroke-dasharray="19 6" stroke-dashoffset="-3"/>`;
 const ROW_ICON = { quit: 'ban', mood: 'smile', weight: 'scale', journal: 'note', count: 'plus' };
 function habitRow(h) {
   const l = S.logsOf(h), done = L.isDone(h, l, sel), id = esc(h.id), name = esc(h.name);
@@ -81,7 +81,7 @@ function habitRow(h) {
   const solid = done && h.goal !== 'neg' && h.type !== 'quit', over = h.goal === 'neg' && !done;
   const st = L.streak(h, l, today()), hot = st && L.isDone(h, l, today());
   const tick = solid ? `<button class="tick full" data-a="tick" data-id="${id}" aria-label="Concluído: ${name}">${ic('check', 26)}</button>`
-    : `<button class="tick" style="--q:${p}" data-a="tick" data-id="${id}" aria-label="Registrar ${name}"><svg class="rg" viewBox="0 0 44 44">${RG('#4a4a4a')}</svg><svg class="rg pg" viewBox="0 0 44 44">${RG(over ? '#f08a8a' : hex(h.color))}</svg>${ic(ROW_ICON[h.type], 22)}</button>`;
+    : `<button class="tick" style="--q:${p}" data-a="tick" data-id="${id}" aria-label="Registrar ${name}"><svg class="rg" viewBox="0 0 44 44">${RG('#363c48')}</svg><svg class="rg pg" viewBox="0 0 44 44">${RG(over ? '#f08a8a' : hex(h.color))}</svg>${ic(ROW_ICON[h.type], 22)}</button>`;
   return `<div class="row hab ${solid ? 'done' : ''}" style="--c:${hex(h.color)};--p:${p}" tabindex="0" role="link" data-a="go" data-to="#/habito/${id}"><span class="pill">${name}</span>${h.type === 'quit' ? '' : `<span class="badge ${hot ? 'hot' : ''}" title="Sequência">${st}${ic('fire', 17)}</span>`}<span class="v ${over ? 'late' : ''}">${valueText(h, sel)}</span>${tick}</div>`;
 }
 const PRI = ['', '#9fa8da', '#f7c97f', '#f08a8a'];
@@ -95,8 +95,19 @@ const section = (key, icon, title, rows, left, total) => !total ? '' :
 function teamRow(t) {
   const v = L.teamView(t, sel, Social.me()?.id), id = esc(t.id), name = esc(t.name), shown = t.mode === 'sum' ? v.total : v.mine, p = Math.min(100, shown / t.target * 100);
   const tick = v.done ? `<button class="tick full" data-a="gtick" data-id="${id}" aria-label="Meta cumprida: ${name}">${ic('check', 26)}</button>`
-    : `<button class="tick" style="--q:${p}" data-a="gtick" data-id="${id}" aria-label="Registrar ${name}"><svg class="rg" viewBox="0 0 44 44">${RG('#4a4a4a')}</svg><svg class="rg pg" viewBox="0 0 44 44">${RG(hex(t.color))}</svg>${ic('plus', 22)}</button>`;
+    : `<button class="tick" style="--q:${p}" data-a="gtick" data-id="${id}" aria-label="Registrar ${name}"><svg class="rg" viewBox="0 0 44 44">${RG('#363c48')}</svg><svg class="rg pg" viewBox="0 0 44 44">${RG(hex(t.color))}</svg>${ic('plus', 22)}</button>`;
   return `<div class="row hab ${v.done ? 'done' : ''}" style="--c:${hex(t.color)};--p:${p}" tabindex="0" role="link" data-a="go" data-to="#/grupo/${id}"><span class="pill">${name}</span><span class="badge" title="Membros">${v.rows.length}${ic('people', 16)}</span><span class="v">${num(shown)} / ${num(t.target)} ${esc(unitOf(t.unit, Number(t.target)))}</span>${tick}</div>`;
+}
+let helloAt = 0, popId = '';
+// Abertura do dia: saudação e quanto já foi feito entre tarefas e hábitos diários.
+function hello(done, total) {
+  if (!total) return '';
+  const td = today(), left = total - done, h = new Date().getHours(), name = (Social.me()?.name ?? '').trim().split(/\s+/)[0];
+  const p = Math.round(done / total * 100), from = helloAt; helloAt = p;
+  const when = `${['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'][L.dow(sel)]}, ${+sel.slice(8)} de ${MONTHS[+sel.slice(5, 7) - 1]}`;
+  const hi = h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
+  const text = !left ? 'Tudo feito. Dia completo!' : sel > td ? `${left} ${left === 1 ? 'planejado' : 'planejados'} para o dia` : sel < td ? `${left === 1 ? 'Ficou 1' : `Ficaram ${left}`} sem fazer` : `${left === 1 ? 'Falta 1' : `Faltam ${left}`} para completar o dia`;
+  return `<section class="hello"><div><small>${when}</small><h2>${sel !== td ? 'Seu dia' : name ? `${hi}, <span>${esc(name)}</span>` : hi}</h2><p>${text}</p></div><div class="hring" role="img" aria-label="${done} de ${total} feitos" style="--from:${from};--to:${p}"><svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="tide"><stop stop-color="#8bf3e6"/><stop offset="1" stop-color="#3d7dff"/></linearGradient></defs><circle class="tr" cx="50" cy="50" r="44"/>${p ? '<circle class="pr" cx="50" cy="50" r="44" pathLength="100"/>' : ''}</svg><b>${done}<small>/${total}</small></b></div></section>`;
 }
 function vToday() {
   const td = today(), ws = L.weekStart(sel);
@@ -113,7 +124,9 @@ function vToday() {
   const ch = Social.cheers(), cheer = ch.length ? `<button class="alert" data-a="cheers">${ic('smile', 20)}<span>${[...new Set(ch.map(c => c.emoji))].map(esc).join(' ')} ${ch.length === 1 ? (ch[0].msg ? `${esc(ch[0].name)}: ${esc(ch[0].msg)}` : `${esc(ch[0].name)} reagiu a você`) : `${ch.length} reações para você`}</span>${ic('right', 18)}</button>` : '';
   const recap = sel === td && L.dow(td) < 2 && local('habitos.semana', '') !== lastWeek() && weekData(lastWeek()).rate != null ? `<button class="alert" data-a="go" data-to="#/semana">${ic('week', 20)}<span>O resumo da sua semana está pronto</span>${ic('right', 18)}</button>` : '';
   const yr = yearOf(td), wrapped = sel === td && inSeason(td) && local('habitos.ano', 0) !== yr && !yearInfo(yr).empty ? yearAlert(yr, `Sua retrospectiva de ${yr} está pronta`) : '';
-  const body = alert + cheer + wrapped + recap + rest + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
+  const daily = due.filter(groups[0][2]), feitos = todos.filter(t => t.done).length + daily.filter(h => L.isDone(h, S.logsOf(h), sel)).length;
+  const top = hello(feitos, todos.length + daily.length);
+  const body = top + alert + cheer + wrapped + recap + rest + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
     groups.map(([k, t, f]) => { const g = due.filter(f); return section(k, k === 'quit' ? 'ban' : 'rows', t, g.map(habitRow).join(''), g.filter(h => !L.isDone(h, S.logsOf(h), sel)).length, g.length); }).join('') + teamSec + section('later', 'rows', 'Hábitos que começaram depois', later.map(habitRow).join(''), later.length, later.length);
   return page({
     left: burger + btn('go', 'chart', 'Relatórios', 'sq bare', 'data-to="#/relatorios"'),
@@ -879,6 +892,9 @@ function render() {
   app.innerHTML = html;
   $('main').scrollTop = same ? top : r === 'calendario' ? 400 : 0;
   lastHash = location.hash;
+  // O que acabou de ser concluído dá um pulinho.
+  const done = popId && [...app.querySelectorAll('.tick.full')].find(b => b.dataset.id === popId);
+  if (done) { done.classList.add('pop'); popId = ''; }
   if (r === 'ano') { Story.fitText(app); Story.countUp(app); }
 }
 addEventListener('hashchange', () => {
@@ -894,6 +910,7 @@ addEventListener('hashchange', () => {
 document.addEventListener('click', e => {
   if (e.target === dlg) return dlg.close();
   const el = e.target.closest('[data-a]');
+  if (el?.matches('.tick:not(.full)')) popId = el.dataset.id;
   if (el) A[el.dataset.a]?.(el.dataset, el);
 });
 document.addEventListener('submit', e => { e.preventDefault(); if (e.target.matches('[data-login]')) submitLogin(e.target); });
