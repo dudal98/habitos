@@ -1,5 +1,6 @@
 import * as L from './logic.js';
 import * as S from './store.js';
+import * as Auth from './auth.js';
 import { ic, esc, hex, num, unitOf, moodOf, clean, plain, COLORS, UNITS, MOODS, SUGGEST } from './ui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -26,7 +27,7 @@ const back = to => btn('go', 'left', 'Voltar', 'sq', `data-to="${to}"`);
 const burger = `<button class="sq burger" data-a="menu" aria-label="Menu">${ic('menu')}</button>`;
 const dots = (a, data = '') => `<button class="round" data-a="${a}" ${data} aria-label="Mais opções"><i>${ic('dots', 20)}</i></button>`;
 const NAV = [['hoje', 'list', 'Hoje'], ['calendario', 'cal', 'Calendário'], ['diario', 'book', 'Diário'], ['relatorios', 'chart', 'Relatórios'], ['cronometro', 'timer', 'Cronômetro'], ['arquivados', 'box', 'Arquivados'], ['config', 'gear', 'Configurações']];
-const syncText = () => (!S.syncCfg() ? 'Só neste aparelho' : S.status.msg || 'Sincronização ligada');
+const syncText = () => S.status.msg || 'Conectado';
 const nav = () => `<nav class="nav">${NAV.map(([r, i, t]) => `<button data-a="go" data-to="#/${r}" class="${route()[0] === r ? 'on' : ''}">${ic(i)}<span>${t}${r === 'config' ? `<small class="sync">${esc(syncText())}</small>` : ''}</span></button>`).join('')}</nav>`;
 const page = ({ left = burger, title, right = '', extra = '', body, foot = '', cls = '', col }) =>
   `<aside class="side"><h2>Hábitos</h2>${nav()}</aside><div class="screen"><header ${col ? `class="col" style="--c:${hex(col)}"` : ''}><div class="bar"><div>${left}</div><h1>${title}</h1><div>${right}</div></div>${extra}</header><main class="${cls}"><div class="wrap">${body}</div></main>${foot}</div>`;
@@ -269,12 +270,26 @@ setInterval(() => { const c = $('#clock'); if (c && tm.start) c.textContent = cl
 /* ---------- Arquivados e configurações ---------- */
 const vArch = () => page({ title: 'Arquivados', body: `<div class="list" style="padding-top:8px">${S.all('habit').filter(h => h.archived).map(h => `<div class="row" tabindex="0" role="button" data-a="hmenu" data-id="${esc(h.id)}" style="--c:${hex(h.color)}"><span class="pill">${esc(h.name)}</span><span class="t"></span>${ic('dots')}</div>`).join('') || '<div class="empty"><b>Nada arquivado</b>Hábitos arquivados saem da lista, mas guardam o histórico</div>'}</div>` });
 function vCfg() {
-  const c = S.syncCfg();
-  const sync = c ? `<p class="hint">Salvando em <b>${esc(c.owner)}/${esc(c.repo)}</b><br><span class="sync">${esc(syncText())}</span></p><div class="foot in-page"><button class="b" data-a="syncoff">Desligar</button><button class="b l" data-a="syncnow">Sincronizar agora</button></div>`
-    : `<p class="hint">1. Crie um repositório <b>privado</b> no GitHub, por exemplo <b>habitos-dados</b>.<br>2. Em <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens</b>, gere um token só para esse repositório, com <b>Contents: Read and write</b>.<br>3. Preencha abaixo em cada aparelho.</p>
-<label class="f">Usuário do GitHub<input class="in" id="so" autocapitalize="none" autocomplete="off" spellcheck="false"></label><label class="f">Repositório<input class="in" id="sr" value="habitos-dados" autocapitalize="none" spellcheck="false"></label><label class="f">Token<input class="in" id="st" type="password" autocomplete="off"></label>
-<p class="hint">O token fica salvo só neste navegador. Não use em aparelhos de outras pessoas.</p><div class="foot in-page"><button class="b l" data-a="syncon">Conectar</button></div>`;
-  return page({ title: 'Configurações', body: `<div class="sec">${ic('redo', 20)}<span>Sincronizar celular e PC</span></div>${sync}<div class="sec">${ic('box', 20)}<span>Cópia de segurança</span></div><div class="foot in-page"><button class="b" data-a="import">Importar</button><button class="b" data-a="export">Exportar</button></div>` });
+  return page({ title: 'Configurações', body: `<div class="sec">${ic('redo', 20)}<span>Sua conta</span></div><p class="hint">Conectado como <b>${esc(Auth.user().email)}</b><br><span class="sync">${esc(syncText())}</span></p><div class="foot in-page"><button class="b red" data-a="logout">Sair</button><button class="b l" data-a="syncnow">Sincronizar agora</button></div><div class="sec">${ic('box', 20)}<span>Cópia de segurança</span></div><div class="foot in-page"><button class="b" data-a="import">Importar</button><button class="b" data-a="export">Exportar</button></div>` });
+}
+
+/* ---------- Login ---------- */
+let recovery = Auth.takeRecovery(), loginMail = '';
+const gate = (title, text, fields, label, extra = '') => `<div class="screen gate"><form class="login" data-login><img src="icon.svg" alt="" width="72" height="72"><h1>${title}</h1><p>${text}</p>${fields}<p class="err" id="lerr" role="alert"></p><button class="b l" type="submit">${label}</button>${extra}</form></div>`;
+const vLogin = () => recovery?.token
+  ? gate('Nova senha', 'Escolha uma senha com pelo menos 8 caracteres.', '<label>Nova senha<input class="in" id="lnew" type="password" autocomplete="new-password" minlength="8" required></label>', 'Salvar senha')
+  : gate('Hábitos', 'Entre para ver seus hábitos.', `<label>E-mail<input class="in" id="lmail" type="email" autocomplete="username" autocapitalize="none" required value="${esc(loginMail)}"></label><label>Senha<input class="in" id="lpass" type="password" autocomplete="current-password" required></label>`, 'Entrar', '<button class="link" type="button" data-a="forgot">Esqueci a senha</button>');
+async function submitLogin(form) {
+  const b = $('[type=submit]', form), err = $('#lerr');
+  b.disabled = true; err.textContent = '';
+  try {
+    if (recovery?.token) {
+      await Auth.setPassword($('#lnew').value, recovery.token);
+      recovery = null; render(); toast('Senha trocada. Entre com a nova senha.');
+    } else { loginMail = $('#lmail').value.trim(); await Auth.login(loginMail, $('#lpass').value); }
+  } catch (e) {
+    err.textContent = e instanceof TypeError ? 'Sem conexão. Verifique a internet.' : e.message;
+  } finally { b.disabled = false; }
 }
 
 /* ---------- Painéis ---------- */
@@ -337,14 +352,14 @@ const A = {
     if (h.sched === 'num' && !(h.num >= 1 && h.num <= 7)) return toast('Escolha de 1 a 7 dias por semana');
     if (h.type === 'quit') { const q = L.ymd(new Date(h.quitAt)); h.start = d.id && h.start < q ? h.start : q; }
     if (!h.start) return toast('Escolha a data de início');
-    h.id = d.id || S.uid(); h.kind = 'habit'; h.createdAt ??= Date.now();
+    h.id = d.id || S.uidNew(); h.kind = 'habit'; h.createdAt ??= Date.now();
     draftKey = ''; S.put(h); go(d.id ? '#/habito/' + h.id : '#/hoje'); toast('Hábito salvo');
   },
   savetodo: d => {
     const t = { ...draft, title: draft.title.trim(), priority: +draft.priority };
     if (!t.title) return toast('Escreva a tarefa');
     if (!t.date) return toast('Escolha a data');
-    t.id = d.id === 'nova' ? S.uid() : d.id; t.kind = 'todo';
+    t.id = d.id === 'nova' ? S.uidNew() : d.id; t.kind = 'todo';
     draftKey = ''; S.put(t); go('#/hoje');
   },
   tmenu: d => ask('Excluir tarefa?', 'Não dá para desfazer.', 'Excluir', () => { draftKey = ''; S.del([d.id]); go('#/hoje'); }),
@@ -357,7 +372,7 @@ const A = {
     const html = clean($('#ed').innerHTML);
     if (!plain(html).trim()) return toast('Escreva alguma coisa');
     if (!draft.date) return toast('Escolha a data');
-    const e = { ...draft, html, kind: 'entry', id: d.id === 'nova' ? S.uid() : d.id };
+    const e = { ...draft, html, kind: 'entry', id: d.id === 'nova' ? S.uidNew() : d.id };
     draftKey = ''; S.put(e); go('#/diario');
   },
   cal: d => { calDate = +d.n ? L.addDays(calDate, +d.n) : today(); render(); },
@@ -381,14 +396,20 @@ const A = {
     S.setLog(h.id, today(), Math.round(((S.logsOf(h)[today()] ?? 0) + (h.unit === 'horas' ? m / 60 : m)) * 100) / 100);
     A.treset(); toast(`${m} min somados a ${h.name}`);
   },
-  syncon: async () => {
-    const c = { owner: $('#so').value.trim(), repo: $('#sr').value.trim(), token: $('#st').value.trim() };
-    if (!c.owner || !c.repo || !c.token) return toast('Preencha os três campos');
-    await S.setSync(c);
-    if (S.status.state === 'err') { const m = S.status.msg; S.setSync(null); return toast(m); }
-    render(); toast('Sincronização ligada');
+  logout: async () => {
+    await S.syncNow();
+    const n = S.pending();
+    ask('Sair da conta?', n ? `${n} mudanças ainda não foram enviadas e serão perdidas neste aparelho. Conecte à internet antes de sair.` : 'A cópia deste aparelho será apagada. Seus hábitos continuam salvos na sua conta.', 'Sair', () => {
+      S.forget(); localStorage.removeItem('habitos.timer'); tm = { start: 0, acc: 0, habit: '' }; draft = null; draftKey = ''; jf = { q: '', label: '', kind: '' };
+      Auth.logout(); go('#/hoje'); render();
+    });
   },
-  syncoff: () => ask('Desligar sincronização?', 'Os hábitos continuam neste aparelho e no GitHub.', 'Desligar', () => { S.setSync(null); render(); }),
+  forgot: async () => {
+    const m = $('#lmail');
+    loginMail = m.value.trim();
+    if (!loginMail || !m.checkValidity()) { $('#lerr').textContent = 'Digite seu e-mail primeiro.'; return m.focus(); }
+    try { await Auth.recover(loginMail); toast('Se a conta existir, você vai receber um e-mail.'); } catch (e) { $('#lerr').textContent = e instanceof TypeError ? 'Sem conexão. Verifique a internet.' : e.message; }
+  },
   syncnow: async () => { await S.syncNow(); toast(S.status.msg); },
   export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([S.exportData()], { type: 'application/json' })); a.download = `habitos-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
   import: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json'; i.onchange = async () => { try { toast(`${S.importData(await i.files[0].text())} registros importados`); } catch { toast('Esse arquivo não é uma cópia válida'); } }; i.click(); },
@@ -398,6 +419,11 @@ const A = {
 const VIEWS = { hoje: vToday, novo: vNew, form: () => vForm(), editar: vForm, habito: vHabit, tarefa: vTodo, diario: vJournal, entrada: vEntry, calendario: vCal, relatorios: vRep, cronometro: vTimer, arquivados: vArch, config: vCfg };
 let lastHash = null;
 function render() {
+  if (recovery?.token || !Auth.user()) {
+    if (!$('.gate')) { dlg.close(); app.innerHTML = vLogin(); } else if (!!recovery?.token !== !!$('#lnew')) app.innerHTML = vLogin();
+    lastHash = null;
+    return;
+  }
   const [r, ...args] = route(), top = $('main')?.scrollTop ?? 0, same = lastHash === location.hash;
   const html = VIEWS[r]?.(...args);
   if (html == null) { lastHash = null; location.replace('#/hoje'); return; }
@@ -418,6 +444,7 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-a]');
   if (el) A[el.dataset.a]?.(el.dataset, el);
 });
+document.addEventListener('submit', e => { e.preventDefault(); if (e.target.matches('[data-login]')) submitLogin(e.target); });
 document.addEventListener('mousedown', e => {
   const b = e.target.closest('[data-fmt]');
   if (!b) return;
@@ -458,9 +485,10 @@ document.addEventListener('touchstart', e => { tx = e.target.closest('#strip') ?
 document.addEventListener('touchend', e => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 50) { sel = L.addDays(sel, dx < 0 ? 7 : -7); render(); } });
 
 // Uma sincronização não pode redesenhar a tela no meio de uma digitação.
-const editing = () => ['novo', 'form', 'editar', 'tarefa', 'entrada', 'config'].includes(route()[0]);
+const editing = () => ['novo', 'form', 'editar', 'tarefa', 'entrada'].includes(route()[0]);
 S.onChange(why => {
   if (why === 'status') document.querySelectorAll('.sync').forEach(x => (x.textContent = syncText()));
+  else if (why === 'auth') { draftKey = ''; dlg.close(); render(); }
   else if (why === 'local' || !editing()) render();
 });
 function wake() {
@@ -472,5 +500,6 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) wake
 addEventListener('online', () => S.syncNow());
 setInterval(() => { if (!document.hidden) wake(); }, 60000);
 render();
+if (recovery?.error) { recovery = null; toast('Esse link expirou. Peça um novo em Esqueci a senha.'); }
 S.syncNow();
 if ('serviceWorker' in navigator && location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js');

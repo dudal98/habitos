@@ -1,24 +1,51 @@
-import { merge, validItems, sameItems } from './logic.js';
-const KEY = 'habitos.dados', SKEY = 'habitos.sync';
+// Dados do usuário: cópia local por conta + sincronização com o banco.
+import { validItems } from './logic.js';
+import * as Auth from './auth.js';
+const OLD = 'habitos.dados', OLD_SYNC = 'habitos.sync';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-let items = validItems(read(KEY, {}));
-let listeners = [], timer, busy = false, dirty = false, idx;
+let uid = null, items = {}, pend = new Set(), cursor = 0;
+let listeners = [], timer, busy = false, again = false, idx = null;
 export let status = { state: 'off', msg: '' };
 export const onChange = f => listeners.push(f);
 const emit = why => { idx = null; listeners.forEach(f => f(why)); };
-const persist = () => localStorage.setItem(KEY, JSON.stringify(items));
+const dataKey = (u = uid) => `habitos.dados.${u}`, metaKey = (u = uid) => `habitos.meta.${u}`;
+const persistMeta = () => localStorage.setItem(metaKey(), JSON.stringify({ pend: [...pend], cursor }));
+// A lista de pendências vai primeiro: se algo falhar no meio, o pior caso é reenviar.
+const persist = () => { persistMeta(); localStorage.setItem(dataKey(), JSON.stringify(items)); };
 
-export const uid = () => crypto.randomUUID();
-export const get = id => (items[id] && !items[id].deleted ? items[id] : null);
+function open(u) {
+  uid = u; items = {}; pend = new Set(); cursor = 0;
+  status = { state: 'off', msg: '' };
+  clearTimeout(timer);
+  if (!uid) return;
+  items = validItems(read(dataKey(), {}));
+  const m = read(metaKey(), {});
+  pend = new Set(m.pend ?? []); cursor = m.cursor ?? 0;
+  // Hábitos salvos antes de existir login entram na conta.
+  const old = localStorage.getItem(OLD);
+  if (old) {
+    for (const r of Object.values(validItems(read(OLD, {})))) if (!items[r.id] || r.updatedAt > items[r.id].updatedAt) { items[r.id] = r; pend.add(r.id); }
+    persist();
+    localStorage.removeItem(OLD);
+  }
+  localStorage.removeItem(OLD_SYNC); // token antigo do GitHub
+}
+open(Auth.user()?.id ?? null);
+Auth.onAuth(() => { const u = Auth.user()?.id ?? null; if (u !== uid) { open(u); emit('auth'); syncNow(); } });
+
+export const pending = () => pend.size;
+// Apaga a cópia deste aparelho, usada ao sair da conta.
+export function forget() { const u = uid; open(null); localStorage.removeItem(dataKey(u)); localStorage.removeItem(metaKey(u)); }
+
+export const uidNew = () => crypto.randomUUID();
+export const get = id => (Object.hasOwn(items, id) && !items[id].deleted ? items[id] : null);
 export const all = kind => Object.values(items).filter(r => r.kind === kind && !r.deleted);
-export function put(r) {
-  items[r.id] = { ...r, updatedAt: Math.max(Date.now(), (items[r.id]?.updatedAt ?? 0) + 1) };
+function write(list) {
+  for (const r of list) { items[r.id] = { ...r, updatedAt: Math.max(Date.now(), (items[r.id]?.updatedAt ?? 0) + 1) }; pend.add(r.id); }
   persist(); schedule(); emit('local');
 }
-export function del(ids) {
-  for (const id of ids) if (items[id]) items[id] = { id, kind: items[id].kind, deleted: true, updatedAt: Math.max(Date.now(), items[id].updatedAt + 1) };
-  persist(); schedule(); emit('local');
-}
+export const put = r => write([r]);
+export const del = ids => write(ids.filter(id => items[id]).map(id => ({ id, kind: items[id].kind, deleted: true })));
 export const setLog = (habitId, date, value) => {
   const id = `log:${habitId}:${date}`;
   put(value == null ? { id, kind: 'log', deleted: true } : { id, kind: 'log', habitId, date, value });
@@ -34,67 +61,65 @@ export function logsOf(h) {
 }
 export const exportData = () => JSON.stringify({ v: 1, items }, null, 1);
 export function importData(text) {
-  const d = JSON.parse(text), v = validItems(d.items);
+  const d = JSON.parse(text);
   if (!d.items) throw new Error('Arquivo inválido');
-  items = merge(items, v); persist(); schedule(); emit('remote');
-  return Object.keys(v).length;
+  const v = Object.values(validItems(d.items));
+  for (const r of v) if (!items[r.id] || r.updatedAt > items[r.id].updatedAt) { items[r.id] = r; pend.add(r.id); }
+  persist(); schedule(); emit('remote');
+  return v.length;
 }
 
-/* ---- Sincronização: um arquivo dados.json em um repositório privado do GitHub ---- */
-export const syncCfg = () => read(SKEY, null);
-export function setSync(c) {
-  if (c) localStorage.setItem(SKEY, JSON.stringify(c)); else localStorage.removeItem(SKEY);
-  status = { state: 'off', msg: '' };
-  if (c) return syncNow();
-}
-function schedule() { dirty = true; if (syncCfg()) { clearTimeout(timer); timer = setTimeout(syncNow, 2500); } }
-const b64 = s => { let o = ''; for (const c of new TextEncoder().encode(s)) o += String.fromCharCode(c); return btoa(o); };
-const unb64 = s => new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\s/g, '')), c => c.charCodeAt(0)));
-function explain(code) {
-  return { 401: 'Token inválido ou vencido.', 403: 'O token não tem permissão de escrita, ou o limite do GitHub foi atingido.', 404: 'Repositório não encontrado ou fora do alcance do token.' }[code] ?? `Erro ${code} do GitHub.`;
-}
+/* ---- Sincronização ---- */
+const PAGE = 1000, BATCH = 300, OVERLAP = 100;
+function schedule() { clearTimeout(timer); timer = setTimeout(syncNow, 1200); }
+const setStatus = (state, msg) => { status = { state, msg }; listeners.forEach(f => f('status')); };
+class Switched extends Error {}
+
 export async function syncNow() {
-  const c = syncCfg();
-  if (!c) return;
-  if (busy) { dirty = true; return; }
-  busy = true; clearTimeout(timer); setStatus('busy', 'Sincronizando…');
-  const base = `https://api.github.com/repos/${encodeURIComponent(c.owner)}/${encodeURIComponent(c.repo)}`;
-  const call = (path, opt = {}) => fetch(base + path, {
-    cache: 'no-store', ...opt,
-    headers: { Authorization: `Bearer ${c.token}`, Accept: 'application/vnd.github+json', ...opt.headers },
-  });
-  try {
-    const info = await call('');
-    if (!info.ok) throw new Error(explain(info.status));
-    if (!(await info.json()).private) throw new Error('Este repositório é público. Use um privado para proteger seus dados.');
-    for (let i = 0; i < 4; i++) {
-      const g = await call('/contents/dados.json');
-      let sha, remote = {};
-      if (g.ok) {
-        const f = await g.json(); sha = f.sha;
-        let text;
-        if (f.encoding === 'base64' && f.content) text = unb64(f.content);
-        else { const r = await call('/contents/dados.json', { headers: { Accept: 'application/vnd.github.raw+json' } }); if (!r.ok) throw new Error(explain(r.status)); text = await r.text(); }
-        // Arquivo ilegível interrompe a sincronização em vez de ser sobrescrito.
-        try { const j = JSON.parse(text); if (!j.items) throw 0; remote = validItems(j.items); } catch { throw new Error('O arquivo dados.json está ilegível. Nada foi alterado.'); }
-      } else if (g.status !== 404) throw new Error(explain(g.status));
-      const before = items;
-      items = merge(items, remote); dirty = false;
-      if (!sameItems(before, items)) { persist(); emit('remote'); }
-      if (sha && sameItems(items, remote)) return setStatus('ok', 'Tudo sincronizado');
-      const p = await call('/contents/dados.json', { method: 'PUT', body: JSON.stringify({ message: 'Atualiza hábitos', content: b64(JSON.stringify({ v: 1, items })), sha }) });
-      if (p.ok) return setStatus('ok', 'Tudo sincronizado');
-      if (p.status !== 409 && p.status !== 422) throw new Error(explain(p.status));
+  if (!uid) return;
+  if (busy) { again = true; return; }
+  busy = true; again = false; clearTimeout(timer); setStatus('busy', 'Sincronizando…');
+  const me = uid;
+  const call = async (path, opt) => {
+    for (let i = 0; ; i++) {
+      const t = await Auth.token(i > 0);
+      if (!t || uid !== me) throw new Switched();
+      try { const r = await Auth.api(path, { ...opt, token: t }); if (uid !== me) throw new Switched(); return r; } catch (e) { if (e.status !== 401 || i) throw e; }
     }
-    throw new Error('Outro aparelho está salvando agora. Tente de novo.');
+  };
+  try {
+    while (pend.size) {
+      const ids = [...pend].slice(0, BATCH), sent = ids.map(id => items[id]).filter(Boolean);
+      if (sent.length) await call('/rest/v1/rpc/push_records', { body: { items: sent } });
+      const ok = new Set(sent);
+      for (const id of ids) if (!items[id] || ok.has(items[id])) pend.delete(id); // editado durante o envio: continua pendente
+      persistMeta();
+    }
+    let from = Math.max(0, cursor - OVERLAP), changed = false;
+    for (;;) {
+      const rows = await call(`/rest/v1/records?select=data,rev&rev=gt.${from}&order=rev.asc&limit=${PAGE}`, { method: 'GET' });
+      for (const r of Object.values(validItems(Object.fromEntries(rows.map(x => [x.data?.id, x.data]))))) {
+        if (!items[r.id] || r.updatedAt > items[r.id].updatedAt) { items[r.id] = r; pend.delete(r.id); changed = true; }
+      }
+      if (rows.length) from = rows.at(-1).rev;
+      cursor = Math.max(cursor, from);
+      if (rows.length < PAGE) break;
+    }
+    persist();
+    if (changed) emit('remote');
+    setStatus('ok', 'Tudo sincronizado');
   } catch (e) {
-    setStatus('err', e instanceof TypeError ? 'Sem conexão. Tento de novo depois.' : e.message);
-    dirty = false;
+    if (!(e instanceof Switched)) setStatus('err', e instanceof TypeError ? 'Sem conexão. Suas mudanças estão salvas neste aparelho.' : e.status === 404 ? 'O banco ainda não foi preparado.' : e.message);
+    again = again && e instanceof Switched;
   } finally {
     busy = false;
-    if (dirty) schedule();
+    if (again || (status.state === 'ok' && pend.size)) schedule();
   }
 }
-function setStatus(state, msg) { status = { state, msg }; listeners.forEach(f => f('status')); }
 // Outra aba aberta neste aparelho.
-addEventListener('storage', e => { if (e.key === KEY) { items = merge(items, validItems(read(KEY, {}))); emit('remote'); } });
+addEventListener('storage', e => {
+  if (!uid || e.key !== dataKey() || !e.newValue) return;
+  let changed = false;
+  for (const r of Object.values(validItems(read(dataKey(), {})))) if (!items[r.id] || r.updatedAt > items[r.id].updatedAt) { items[r.id] = r; pend.add(r.id); changed = true; }
+  if (changed) { persistMeta(); schedule(); emit('remote'); }
+});
