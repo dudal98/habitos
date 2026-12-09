@@ -133,6 +133,12 @@ textarea.in{width:100%;min-height:110px;background:transparent;border-color:var(
 .vl{position:absolute;top:0;bottom:0;border-left:1px solid #2d2d2d}
 .ev{position:absolute;background:var(--c);color:#16161c;border-radius:5px;font-size:11px;line-height:1.2;overflow:hidden;text-align:center;padding:3px 1px;letter-spacing:0;overflow-wrap:anywhere;display:flex;flex-direction:column;align-items:center}
 .ev b{font-weight:600}
+.ev.log b,.ev.log span{white-space:nowrap;max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.ev.log{padding:1px}
+.ch.loose{padding-top:4px;max-height:110px;overflow-y:auto;scrollbar-width:none}
+.ch.loose>div{display:grid;gap:2px;align-content:start;min-width:0;padding:0 1px}
+.ch.loose .ev{position:static;min-height:30px;min-width:0;padding:1px;border-radius:5px}
+.ch.loose .ev b{font-size:inherit;display:block}
 .nowl{position:absolute;border-top:2px solid #f08a8a;z-index:2}
 
 /* Relatórios */

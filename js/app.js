@@ -253,15 +253,21 @@ function layout(list) {
 }
 function vCal() {
   const ws = L.weekStart(calDate), td = today(), week = L.range(ws, L.addDays(ws, 6)), hasToday = week.includes(td);
-  const X = f => `calc(52px + (100% - 52px)*${f})`, W = f => `calc((100% - 52px)*${f} - 2px)`;
+  const X = f => `calc(52px + (100% - 52px)*${f})`, WD = f => `calc((100% - 52px)*${f} - 2px)`;
+  // Medidas e humor aparecem no dia e na hora em que foram registrados.
+  const own = new Map(habits().filter(h => h.type === 'weight' || h.type === 'mood').map(h => [h.id, h]));
+  const logs = S.all('log').filter(l => own.has(l.habitId) && l.date >= ws && l.date <= week[6]);
+  const logText = l => { const h = own.get(l.habitId); return h.type === 'mood' ? `${moodOf(l.value)[1]} ${num(l.value)}%` : W.valueText(h, Number(l.value)); };
+  const seen = new Set(logs.map(l => l.habitId + l.date)), loose = logs.filter(l => !l.time);
   const ev = week.map((d, i) => layout([
-    ...habits().filter(h => h.time && h.type !== 'quit' && L.isDue(h, d)).map(h => ({ t: h.name, c: h.color, a: mins(h.time), len: Math.max(20, h.dur || 30), to: '#/habito/' + h.id })),
+    ...logs.filter(l => l.date === d && l.time).map(l => { const h = own.get(l.habitId); return { t: h.name, v: logText(l), c: h.color, a: Math.min(1410, mins(l.time)), len: 30, log: l.id }; }),
+    ...habits().filter(h => h.time && !seen.has(h.id + d) && h.type !== 'quit' && L.isDue(h, d)).map(h => ({ t: h.name, c: h.color, a: mins(h.time), len: Math.max(20, h.dur || 30), to: '#/habito/' + h.id })),
     ...S.all('todo').filter(t => t.date === d && t.time).map(t => ({ t: (t.done ? '✓ ' : '') + t.title, c: t.color, a: mins(t.time), len: 30, to: '#/tarefa/' + t.id })),
-  ].sort((x, y) => x.a - y.a)).map(e => `<button class="ev" data-a="go" data-to="${esc(e.to)}" style="--c:${hex(e.c)};top:${e.a}px;height:${Math.min(e.len, 1440 - e.a) - 2}px;left:${X((i + e.k * e.w) / 7)};width:${W(e.w / 7)}"><b>${esc(e.t)}</b>${e.len >= 45 && e.w === 1 ? `<span>${L.pad(Math.floor(e.a / 60))}:${L.pad(e.a % 60)}</span>` : ''}</button>`).join('')).join('');
+  ].sort((x, y) => x.a - y.a)).map(e => `<button class="ev ${e.log ? 'log' : ''}" ${e.log ? `data-a="medit" data-id="${esc(e.log)}" title="${esc(e.t)} ${e.v}"` : `data-a="go" data-to="${esc(e.to)}"`} style="--c:${hex(e.c)};top:${e.a}px;height:${Math.min(e.len, 1440 - e.a) - 2}px;left:${X((i + e.k * e.w) / 7)};width:${WD(e.w / 7)}"><b>${esc(e.t)}</b>${e.log ? `<span>${e.v}</span>` : ''}${e.len >= 45 && e.w === 1 ? `<span>${L.pad(Math.floor(e.a / 60))}:${L.pad(e.a % 60)}</span>` : ''}</button>`).join('')).join('');
   return page({
     title: 'Calendário', right: btn('add', 'plus', 'Adicionar', 'sq bare'),
-    extra: `<div class="seg"><span>${MESES[+ws.slice(5, 7) - 1]} ${ws.slice(0, 4)}</span>${btn('cal', 'left', 'Semana anterior', '', 'data-n="-7"')}<button data-a="cal" data-n="0" class="${hasToday ? 'on' : ''}">Hoje</button>${btn('cal', 'right', 'Próxima semana', '', 'data-n="7"')}</div><div class="ch"><span></span>${week.map(d => `<button data-a="calday" data-d="${d}" class="${d === td ? 'on' : ''}">${DIAS[L.dow(d)]}<b>${+d.slice(8)}</b></button>`).join('')}</div>`,
-    body: `${ev ? '' : '<p class="hint">Defina um horário em um hábito ou tarefa para vê-lo aqui.</p>'}<div class="grid">${[...Array(24).keys()].map(h => `<div class="hr" style="top:${h * 60}px"><span>${L.pad(h)}:00</span></div>`).join('')}${week.map((_, i) => `<div class="vl" style="left:${X(i / 7)}"></div>`).join('')}${ev}${hasToday ? `<div class="nowl" style="top:${mins(nowHM())}px;left:${X(L.dow(td) / 7)};width:${W(1 / 7)}"></div>` : ''}</div>`,
+    extra: `<div class="seg"><span>${MESES[+ws.slice(5, 7) - 1]} ${ws.slice(0, 4)}</span>${btn('cal', 'left', 'Semana anterior', '', 'data-n="-7"')}<button data-a="cal" data-n="0" class="${hasToday ? 'on' : ''}">Hoje</button>${btn('cal', 'right', 'Próxima semana', '', 'data-n="7"')}</div><div class="ch"><span></span>${week.map(d => `<button data-a="calday" data-d="${d}" class="${d === td ? 'on' : ''}">${DIAS[L.dow(d)]}<b>${+d.slice(8)}</b></button>`).join('')}</div>${loose.length ? `<div class="ch loose"><span></span>${week.map(d => `<div>${loose.filter(l => l.date === d).map(l => `<button class="ev log" style="--c:${hex(own.get(l.habitId).color)}" data-a="medit" data-id="${esc(l.id)}" title="${esc(own.get(l.habitId).name)} ${logText(l)}"><b>${esc(own.get(l.habitId).name)}</b><span>${logText(l)}</span></button>`).join('')}</div>`).join('')}</div>` : ''}`,
+    body: `${ev || loose.length ? '' : '<p class="hint">Medidas e humor aparecem aqui quando você registra. Hábitos e tarefas, quando têm horário.</p>'}<div class="grid">${[...Array(24).keys()].map(h => `<div class="hr" style="top:${h * 60}px"><span>${L.pad(h)}:00</span></div>`).join('')}${week.map((_, i) => `<div class="vl" style="left:${X(i / 7)}"></div>`).join('')}${ev}${hasToday ? `<div class="nowl" style="top:${mins(nowHM())}px;left:${X(L.dow(td) / 7)};width:${WD(1 / 7)}"></div>` : ''}</div>`,
   });
 }
 
