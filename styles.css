@@ -375,6 +375,8 @@ dialog::backdrop{background:#000a}
 #toast.on{opacity:1;transform:translate(-50%,0)}
 .sq.hov{display:none}
 /* Retrospectiva */
+/* O navegador da Samsung só deixa as cores em paz se a página disser que já tem modo escuro. */
+@media(prefers-color-scheme:dark){:root{color-scheme:only dark}}
 .story{background:#000;flex:1}
 .story main{flex:1;width:100%;margin:0 auto;padding:0;position:relative;overflow:hidden;container-type:size;background:var(--c);color:var(--k)}
 .yart{position:absolute;inset:0;pointer-events:none;overflow:hidden}
@@ -398,7 +400,7 @@ dialog::backdrop{background:#000a}
 .ybody>:nth-child(3){animation-delay:.24s}
 .ybody>:nth-child(4){animation-delay:.36s}
 .yp{margin:0;font-size:6.2cqw;line-height:1.2;font-weight:600;letter-spacing:-.02em;overflow-wrap:anywhere}
-.yh,.yn{display:block;font-family:'Bricolage Grotesque',Inter,sans-serif;font-weight:800;line-height:.9;letter-spacing:-.045em;margin:2cqh 0 2.4cqh;overflow-wrap:anywhere}
+.yh,.yn{display:block;font-family:'Bricolage Grotesque',Inter,sans-serif;font-weight:800;line-height:.9;letter-spacing:-.045em;margin:2cqh 0 2.4cqh;min-width:0}
 .yn{font-variant-numeric:tabular-nums}
 .yburst{position:absolute;left:50%;top:50%;width:150cqw;height:150cqw;margin:-75cqw 0 0 -75cqw}
 .yburst.spin{animation:yspin 40s linear infinite}
@@ -412,19 +414,19 @@ dialog::backdrop{background:#000a}
 .ycols div{flex:1;background:#101010;border-radius:2cqw 2cqw 0 0;display:flex;align-items:flex-end;justify-content:center;color:#cdf564;font-weight:700;font-size:4cqw;padding-bottom:calc(env(safe-area-inset-bottom) + 2cqh);transform-origin:bottom;animation:ygrow .7s cubic-bezier(.2,.9,.25,1) both;min-width:0}
 .ycols .hi{background:#ff4b33;color:#101010}
 .ylines{position:absolute;left:0;right:0;bottom:calc(env(safe-area-inset-bottom) + 4cqh);display:grid;gap:.9cqh}
-.ylines div{height:7cqh;background:#101010;color:#ff7ad9;border-radius:0 99px 99px 0;display:flex;align-items:center;justify-content:space-between;padding:0 6cqw 0 8cqw;font-weight:600;font-size:4.6cqw;transform-origin:left;animation:ywide .7s cubic-bezier(.2,.9,.25,1) both}
+.ylines div{height:7cqh;background:#101010;color:#ff7ad9;border-radius:0 99px 99px 0;display:flex;align-items:center;justify-content:space-between;gap:3cqw;white-space:nowrap;padding:0 6cqw 0 8cqw;font-weight:600;font-size:4.6cqw;transform-origin:left;animation:ywide .7s cubic-bezier(.2,.9,.25,1) both}
 .ylines .hi{background:#4329ff;color:#fff}
 .yon{background:#101010;color:#fff;border-radius:8cqw;padding:7cqw 7cqw 6cqw;rotate:-3deg}
-.ytop{list-style:none;margin:3cqh 0 0;padding:0;display:grid;gap:1.4cqh}
+.ytop{list-style:none;grid-template-columns:minmax(0,1fr);margin:3cqh 0 0;padding:0;display:grid;gap:1.4cqh}
 .ytop li{display:flex;align-items:center;gap:4cqw;background:var(--h);color:#101010;border-radius:5cqw;padding:1.6cqh 5cqw;min-height:10.5cqh;animation:yside .6s cubic-bezier(.2,.9,.25,1) both}
 .ytop li:first-child{min-height:15cqh}
 .ytop i{font:800 13cqw/1 'Bricolage Grotesque',Inter,sans-serif;letter-spacing:-.05em;min-width:9cqw}
-.ytop span{font-weight:700;font-size:5.4cqw;line-height:1.1;letter-spacing:-.02em;overflow-wrap:anywhere;min-width:0}
+.ytop span{font-weight:700;font-size:5.4cqw;line-height:1.1;letter-spacing:-.02em;flex:1;min-width:0}
 .ytop small{display:block;font-weight:500;font-size:4cqw;letter-spacing:0;margin-top:.4cqh}
 .yecho{display:grid;font:800 34cqw/.36 'Bricolage Grotesque',Inter,sans-serif;letter-spacing:-.045em;color:transparent;-webkit-text-stroke:.5cqw #101010;padding-top:10cqh;margin-bottom:-4cqh}
 .yecho b{font-weight:800}
 .ystick{display:grid;gap:3cqh;margin-top:5cqh;justify-items:start}
-.ystick div{background:#101010;color:#fff;border-radius:7cqw;padding:2.4cqh 7cqw;font-weight:600;font-size:5.2cqw;rotate:-4deg;animation:ypop .6s cubic-bezier(.2,1.4,.4,1) both}
+.ystick div{max-width:100%;background:#101010;color:#fff;border-radius:7cqw;padding:2.4cqh 7cqw;font-weight:600;font-size:5.2cqw;rotate:-4deg;animation:ypop .6s cubic-bezier(.2,1.4,.4,1) both}
 .ystick div:nth-child(2){background:#ffd84d;color:#101010;rotate:3deg;justify-self:end}
 .ystick div:nth-child(3){background:#fff;color:#101010;rotate:-2deg}
 .ystick b{display:block;font:800 18cqw/.95 'Bricolage Grotesque',Inter,sans-serif;letter-spacing:-.045em}

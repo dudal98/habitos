@@ -23,7 +23,7 @@ export function yearData({ habits, todos, notes, moods }, year, today) {
     if (h.start > to) continue;
     const n = L.bestStreak({ ...h, start: h.start > from ? h.start : from }, logs, to), unit = L.medals(h, {}, h.start).unit;
     const size = n * ({ semana: 7, 'mês': 30 }[unit[0]] ?? 1);
-    if (n > 0 && size > (run?.size ?? 0)) run = { h, n, unit: unit[n === 1 ? 0 : 1], size };
+    if (n > 1 && size > (run?.size ?? 0)) run = { h, n, unit: unit[n === 1 ? 0 : 1], size };
   }
   tops.sort((a, b) => b.days - a.days);
   const mood = moods.filter(m => inside(m.date)).map(m => Number(m.value));

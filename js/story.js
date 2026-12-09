@@ -28,7 +28,7 @@ export function slides(d, name) {
       art: `<div class="ycols" aria-hidden="true">${d.months.map((v, i) => `<div class="${i === d.month ? 'hi' : ''}" style="height:${(10 + v / mx * 90).toFixed(1)}%;${delay(i)}"><span>${MONTHS[i][0].toUpperCase()}</span></div>`).join('')}</div>` });
     const wx = Math.max(...d.week);
     out.push({ c: PINK, k: INK, body: `<p class="yp">O seu dia é</p>${huge(cap(WEEKDAYS[d.weekday]))}`,
-      art: `<div class="ylines" aria-hidden="true">${d.week.map((v, i) => `<div class="${i === d.weekday ? 'hi' : ''}" style="width:${(30 + v / wx * 70).toFixed(1)}%;${delay(i)}"><span>${cap(WEEKDAYS[i].split('-')[0])}</span><b>${num(v)}</b></div>`).join('')}</div>` });
+      art: `<div class="ylines" aria-hidden="true">${d.week.map((v, i) => `<div class="${i === d.weekday ? 'hi' : ''}" style="width:${(50 + v / wx * 50).toFixed(1)}%;${delay(i)}"><span>${cap(WEEKDAYS[i].split('-')[0])}</span><b>${num(v)}</b></div>`).join('')}</div>` });
   }
   if (d.champ) {
     out.push({ c: VIOLET, k: WHITE, cls: 'ymid', art: burst(12, 60, hex(d.champ.h.color), 'spin'), body: `<div class="yon"><p class="yp">Hábito nº 1</p>${huge(d.champ.h.name)}<p class="yp">${many(d.champ.days, 'dia', 'dias')}${d.champ.sum ? ` e ${num(d.champ.sum)} ${esc(unitOf(d.champ.h.unit, d.champ.sum))}` : ''}</p></div>` });
@@ -47,6 +47,14 @@ export function slides(d, name) {
 export function story(list, step, image, hide) {
   const s = list[step], last = step === list.length - 1;
   return `<div class="screen story"><main class="ypanel ${s.cls ?? ''}" style="--c:${s.c};--k:${s.k}"><div class="yart">${s.art ?? ''}</div><div class="yseg" role="progressbar" aria-label="Progresso" aria-valuemin="1" aria-valuemax="${list.length}" aria-valuenow="${step + 1}">${list.map((_, i) => `<i class="${i < step || last ? 'on' : i === step ? 'now' : ''}"></i>`).join('')}</div><button class="yx" data-a="go" data-to="#/relatorios" aria-label="Fechar retrospectiva">${ic('x', 26)}</button><button class="yprev" data-a="ystep" data-n="-1" aria-label="Tela anterior" ${step ? '' : 'disabled'}></button>${last ? '' : '<button class="ynext" data-a="ystep" data-n="1" aria-label="Próxima tela"></button>'}<div class="ybody" aria-live="polite">${last ? `<img id="yimg" alt="Resumo do seu ano" ${image ? `src="${image}"` : ''}><button class="yb" data-a="yshare">Compartilhar</button><button class="yb alt" data-a="yhide" aria-pressed="${hide}">${hide ? 'Mostrar nomes dos hábitos' : 'Esconder nomes dos hábitos'}</button>` : s.body}</div></main></div>`;
+}
+// Diminui o que não couber na largura: a letra varia de um aparelho para outro.
+export function fitText(root) {
+  for (const el of root.querySelectorAll('.ybody .yh, .ybody .yn, .ycover .yp, .ytop span, .ystick b')) {
+    let s = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth + 1 && s > 16) el.style.fontSize = `${--s}px`;
+    if (el.scrollWidth > el.clientWidth + 1) el.style.overflowWrap = 'anywhere';
+  }
 }
 // Os números sobem até o valor.
 export function countUp(root) {

@@ -855,7 +855,7 @@ function render() {
   app.innerHTML = html;
   $('main').scrollTop = same ? top : r === 'calendario' ? 400 : 0;
   lastHash = location.hash;
-  if (r === 'ano') Story.countUp(app);
+  if (r === 'ano') { Story.fitText(app); Story.countUp(app); document.fonts?.load('800 40px "Bricolage Grotesque"').then(() => Story.fitText(app)).catch(() => {}); }
 }
 addEventListener('hashchange', () => {
   dlg.close();
