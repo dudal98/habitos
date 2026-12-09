@@ -11,6 +11,9 @@ create table if not exists public.profiles (
 alter table public.profiles add column if not exists photo text
   check (length(photo) <= 40000 and photo ~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$');
 
+-- Quantidade de medalhas, para o ranking dos amigos.
+alter table public.profiles add column if not exists medals int not null default 0 check (medals between 0 and 100000);
+
 create table if not exists public.friendships (
   requester uuid not null references public.profiles on delete cascade,
   addressee uuid not null references public.profiles on delete cascade,
@@ -107,7 +110,7 @@ end $$;
 create or replace function public.social_state() returns jsonb
 language sql stable security definer set search_path = '' as $$
   select jsonb_build_object(
-    'me', (select jsonb_build_object('id', p.user_id, 'name', p.name, 'code', p.code) from public.profiles p where p.user_id = auth.uid()),
+    'me', (select jsonb_build_object('id', p.user_id, 'name', p.name, 'code', p.code, 'medals', p.medals) from public.profiles p where p.user_id = auth.uid()),
     -- Só a versão de cada foto; o app baixa as que mudaram com get_photos.
     'photos', coalesce((select jsonb_object_agg(user_id, left(md5(photo), 8)) from public.profiles where photo is not null and user_id in (select public.photo_ids())), '{}'),
     'cheers', coalesce((
@@ -118,7 +121,7 @@ language sql stable security definer set search_path = '' as $$
       select jsonb_agg(jsonb_build_object('team', c.team_id, 'to', c.to_id, 'emoji', c.emoji)) from public.cheers c
       where c.from_id = auth.uid() and c.day = (now() at time zone 'America/Sao_Paulo')::date), '[]'),
     'friends', coalesce((
-      select jsonb_agg(jsonb_build_object('id', p.user_id, 'name', p.name, 'accepted', f.accepted, 'mine', f.requester = auth.uid()) order by lower(p.name))
+      select jsonb_agg(jsonb_build_object('id', p.user_id, 'name', p.name, 'accepted', f.accepted, 'mine', f.requester = auth.uid(), 'medals', case when f.accepted then p.medals end) order by lower(p.name))
       from public.friendships f
       join public.profiles p on p.user_id = case when f.requester = auth.uid() then f.addressee else f.requester end
       where auth.uid() in (f.requester, f.addressee)), '[]'),
@@ -264,6 +267,12 @@ create or replace function public.see_cheers() returns void
 language sql security definer set search_path = '' as $$
   update public.cheers set seen = true where to_id = auth.uid() and not seen;
 $$;
+create or replace function public.set_medals(p_medals int) returns void
+language sql security definer set search_path = '' as $$
+  update public.profiles set medals = least(greatest(coalesce(p_medals, 0), 0), 100000) where user_id = auth.uid();
+$$;
+revoke all on function public.set_medals(int) from public, anon;
+grant execute on function public.set_medals(int) to authenticated;
 revoke all on function public.send_cheer(uuid, uuid, text), public.see_cheers() from public, anon;
 grant execute on function public.send_cheer(uuid, uuid, text), public.see_cheers() to authenticated;
 

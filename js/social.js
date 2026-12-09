@@ -1,9 +1,13 @@
 // Amigos e grupos de metas. Ações pedem internet; o progresso marcado sem internet fica em fila.
 import * as Auth from './auth.js';
+import { ymd } from './logic.js';
+import { changes } from './notes.js';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
 const EMPTY = { me: null, friends: [], teams: [], photos: {}, cheers: [], cheered: null };
 let uid = null, state = EMPTY, queue = {}, pics = {}, loaded = false, run = null;
-let listeners = [];
+let listeners = [], watchers = [];
+// Novidades de grupos e amigos, para os avisos na tela.
+export const onNews = f => watchers.push(f);
 export const onChange = f => listeners.push(f);
 const emit = (err) => listeners.forEach(f => f(err));
 const key = (u = uid) => `habitos.social.${u}`;
@@ -83,11 +87,13 @@ async function load() {
     }
     const next = await rpc('social_state');
     if (uid !== mine) return;
-    const before = JSON.stringify(state), first = !loaded;
+    const before = JSON.stringify(state), first = !loaded, old = JSON.parse(before);
     state = { ...EMPTY, ...next }; loaded = true;
     const news = await loadPhotos();
     if (uid !== mine) return;
+    const fresh = changes(old, state, ymd(new Date()));
     overlay(); persist();
+    if (fresh.length) watchers.forEach(f => f(fresh));
     if (first || news || JSON.stringify(state) !== before) emit();
   } while (Object.keys(queue).length);
 }

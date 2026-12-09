@@ -21,17 +21,22 @@ function card(t) {
   const v = L.teamView(t, L.ymd(new Date()), Social.me().id);
   return `<div class="card team" tabindex="0" role="link" data-a="go" data-to="#/grupo/${esc(t.id)}" style="--c:${hex(t.color)}"><div class="tt"><span class="pill">${esc(t.name)}</span><span>${v.rows.length} ${v.rows.length === 1 ? 'membro' : 'membros'}</span></div><p>${kind(t)} · ${teamGoal(t)}</p>${bar(v.percent, t.color)}<p>${summary(t, v)}</p></div>`;
 }
+function ranking(me, fr) {
+  if (me.medals == null || !fr.length) return '';
+  const all = [{ ...me, self: true }, ...fr].sort((a, b) => b.medals - a.medals || a.name.localeCompare(b.name));
+  return `${sec('medal', 'Ranking de medalhas')}<div class="list">${all.map(p => `<div class="row plain rank ${p.self ? 'me' : ''}" style="--c:#9fa8da"><span class="ti">${all.findIndex(x => x.medals === p.medals) + 1}</span>${avatar(p.name, Social.photo(p.id), 36)}<span class="t">${p.self ? 'Você' : esc(p.name)}</span><span class="v">🏅 ${num(p.medals)}</span></div>`).join('')}</div>`;
+}
 export function friendsBody() {
   const me = Social.me();
   if (!me) return Social.isLoaded()
-    ? `<p class="hint">Escolha o nome que seus amigos vão ver. Eles só veem esse nome, sua foto e o seu progresso nos grupos. Seus hábitos, tarefas e diário continuam privados.</p><label class="f">Seu nome<input class="in" id="pname" maxlength="40" autocomplete="nickname"></label><div class="foot in-page"><button class="b l" data-a="savename">Começar</button></div>`
+    ? `<p class="hint">Escolha o nome que seus amigos vão ver. Eles só veem esse nome, sua foto, quantas medalhas você tem e o seu progresso nos grupos. Seus hábitos, tarefas e diário continuam privados.</p><label class="f">Seu nome<input class="in" id="pname" maxlength="40" autocomplete="nickname"></label><div class="foot in-page"><button class="b l" data-a="savename">Começar</button></div>`
     : '<div class="empty"><b>Carregando…</b>Precisa de internet na primeira vez</div>';
   const req = Social.requests(), sent = Social.sent(), fr = Social.friends(), inv = Social.invites(), teams = Social.teams();
   return `${inv.length ? `${sec('people', 'Convites para grupos')}<div class="list">${inv.map(t => `<div class="card team" style="--c:${hex(t.color)}"><div class="tt"><span class="pill">${esc(t.name)}</span></div><p>${esc(t.ownerName)} convidou você<br>${kind(t)} · ${teamGoal(t)}</p><div class="two">${small('tno', 'Recusar', `data-id="${esc(t.id)}"`)}${small('tyes', 'Participar', `data-id="${esc(t.id)}"`, 'l')}</div></div>`).join('')}</div>` : ''}
 ${req.length ? `${sec('people', 'Pedidos de amizade')}<div class="list">${req.map(f => row(f.id, f.name, small('fno', 'Recusar', `data-id="${esc(f.id)}"`) + small('fyes', 'Aceitar', `data-id="${esc(f.id)}"`, 'l'))).join('')}</div>` : ''}
 ${sec('flag', 'Grupos de metas')}${teams.map(card).join('')}${teams.length ? '' : '<p class="hint">Crie um grupo para cumprir metas com seus amigos.</p>'}<div class="foot in-page"><button class="b l" data-a="go" data-to="#/novogrupo">${ic('plus', 20)}Criar grupo</button></div>
 ${sec('people', 'Amigos')}<div class="list">${fr.map(f => row(f.id, f.name, `<button class="mini" data-a="fmenu" data-id="${esc(f.id)}" aria-label="Remover ${esc(f.name)}">${ic('x', 18)}</button>`)).join('')}${sent.map(f => row(f.id, f.name, `<span class="mut">Aguardando</span><button class="mini" data-a="fno" data-id="${esc(f.id)}" aria-label="Cancelar pedido">${ic('x', 18)}</button>`)).join('')}</div>
-<label class="f">Adicionar amigo<input class="in" id="fcode" placeholder="Código do amigo" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="14"></label><div class="foot in-page"><button class="b" data-a="addfriend">Enviar pedido</button></div>
+${ranking(me, fr)}<label class="f">Adicionar amigo<input class="in" id="fcode" placeholder="Código do amigo" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="14"></label><div class="foot in-page"><button class="b" data-a="addfriend">Enviar pedido</button></div>
 ${sec('smile', 'Meu código')}<p class="hint">Envie este código para quem quiser adicionar você. Você confirma cada pedido.</p><div class="code">${code(me.code)}</div><div class="foot in-page"><button class="b" data-a="profile">Meu perfil</button><button class="b l" data-a="share">Enviar código</button></div>`;
 }
 

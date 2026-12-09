@@ -345,6 +345,13 @@ dialog::backdrop{background:#000a}
 .row .t small{display:block;color:var(--mut);font-size:13px}
 .row .em{font-size:28px;flex:none}
 #ver{position:fixed;left:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);min-width:44px;min-height:36px;padding:0 12px;border-radius:18px;background:#000c;border:1px solid var(--line);color:var(--mut);font-size:13px;z-index:4}
+#notes{position:fixed;right:12px;left:12px;bottom:calc(env(safe-area-inset-bottom) + 92px);display:grid;gap:8px;z-index:8;pointer-events:none}
+.ntf{display:flex;align-items:stretch;background:#303036;border:1px solid #4b4b55;border-radius:14px;box-shadow:0 6px 24px #000a;pointer-events:auto;animation:ntf .25s ease-out}
+.ntf>button:first-child{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:12px 0 12px 12px;text-align:left;font-size:15px}
+.ntf button>span:not(.av){flex:1;min-width:0;overflow-wrap:anywhere}
+.ntf i{font-style:normal;font-size:24px}
+.nx{width:44px;display:grid;place-items:center;color:var(--mut);flex:none}
+@keyframes ntf{from{opacity:0;transform:translateY(12px)}}
 .news{margin:0;padding:0;list-style:none}
 .news li{padding:10px 2px;border-top:1px solid var(--line)}
 .news small{display:block;color:var(--mut);font-size:12px}
@@ -359,6 +366,7 @@ dialog::backdrop{background:#000a}
 @media(max-width:899px){body:has(.screen>.foot) #ver{display:none}}
 @media(min-width:900px){
   #ver{left:16px;background:none}
+  #notes{left:auto;width:360px;right:20px;bottom:96px}
   #app{display:flex}
   .screen{flex:1}
   .side{display:block;width:240px;background:#000;border-right:2px solid var(--line);padding:18px 12px 60px;flex:none;overflow-y:auto;scrollbar-width:none}
@@ -376,4 +384,4 @@ dialog::backdrop{background:#000a}
   body:has(.gate) #toast{left:50%}
   .ev{font-size:13px}
 }
-@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

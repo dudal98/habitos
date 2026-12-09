@@ -4,10 +4,12 @@ import * as Auth from './auth.js';
 import * as Social from './social.js';
 import * as F from './friends.js';
 import * as W from './weight.js';
+import * as Push from './push.js';
 import * as Photos from './photos.js';
 import * as Ics from './ics.js';
 import { VERSION, DATE } from './version.js';
 import { NEWS } from './news.js';
+import { REMINDERS } from './config.js';
 import { avatar, shrinkPhoto, ic, esc, hex, num, unitOf, moodOf, clean, plain, COLORS, UNITS, MOODS, FEEL, SUGGEST } from './ui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -157,6 +159,7 @@ ${d.sched === 'days' ? `<div class="days">${DIAS.map((x, i) => `<button class="$
   if (d.type === 'weight') body += W.formFields(d, opts);
   if (d.type === 'quit') body += `<label class="f">Parei em<input class="in" type="datetime-local" data-f="quit" value="${dtLocal(d.quitAt)}" style="width:230px"></label>`;
   else if (d.type !== 'journal' && d.type !== 'weight') body += `<label class="f">Começa em<input class="in" type="date" data-f="start" value="${esc(d.start)}"></label><label class="f">Horário no calendário<input class="in" type="time" data-f="time" value="${esc(d.time)}"></label><label class="f">Duração (minutos)<input class="in" type="number" min="5" data-f="dur" value="${esc(d.dur)}"></label>`;
+  if (REMINDERS && d.type !== 'quit') body += `<label class="f">Lembrete<input class="in" type="time" data-f="remind" value="${esc(d.remind ?? '')}"></label><p class="hint">${Push.isOn() ? 'Você recebe uma notificação nesse horário, se ainda não tiver registrado.' : 'Para receber a notificação, ligue os lembretes em Configurações.'}</p>`;
   return page({ col: d.color, left: back(to), title: `<small>${id ? 'Editar hábito' : 'Novo hábito'}</small><span id="hname">${esc(d.name) || 'Personalizado'}</span>`, body, foot: footer(to, 'savehabit', id ?? '') });
 }
 
@@ -182,12 +185,23 @@ function vMedals() {
   const rows = habits().map(h => [h, L.medals(h, S.logsOf(h), today())]), won = rows.reduce((n, [, m]) => n + m.won, 0);
   return page({ title: 'Conquistas', body: rows.length ? `<div class="big"><b>${num(won)}</b><span>${won === 1 ? 'medalha conquistada' : 'medalhas conquistadas'}</span></div>${rows.sort((a, b) => b[1].won - a[1].won || b[1].best - a[1].best).map(([h, m]) => `<div class="card team" tabindex="0" role="link" data-a="go" data-to="#/habito/${esc(h.id)}" style="--c:${hex(h.color)}"><div class="tt"><span class="pill">${esc(h.name)}</span><span>recorde: ${runText(m.best, m)}</span></div>${medalRow(m)}<p>${nextMedal(m)}</p></div>`).join('')}` : '<div class="empty"><b>Nenhum hábito ainda</b>Crie um hábito para ganhar medalhas</div>' });
 }
+// Os amigos veem só a quantidade. Espera a sincronização, para um aparelho novo não mandar zero.
+let sharing = false;
+async function shareMedals() {
+  const me = Social.me();
+  if (sharing || me?.medals == null || S.status.state !== 'ok') return;
+  const n = habits().reduce((t, h) => t + L.medals(h, S.logsOf(h), today()).won, 0);
+  if (n === me.medals) return;
+  sharing = true;
+  try { await Social.act('set_medals', { p_medals: n }); } catch { /* tenta na próxima */ } finally { sharing = false; }
+}
 // Comemora medalhas ganhas agora, neste aparelho.
 function checkMedals(local) {
   const key = 'habitos.medalhas.' + Auth.user().id, old = JSON.parse(localStorage.getItem(key) ?? 'null'), cur = {};
   let hit = null;
   for (const h of habits()) { const m = L.medals(h, S.logsOf(h), today()); cur[h.id] = Math.max(m.won, old?.[h.id] ?? 0); if (local && old && m.won > (old[h.id] ?? m.won)) hit = [h, m]; }
   save(key, cur);
+  shareMedals();
   if (hit) { const [h, m] = hit; sheet(`<div class="win">${MEDAL[m.won - 1]}</div><h2>Você ganhou ${MNAME[m.won - 1]}!</h2><p><b>${esc(h.name)}</b>: ${runText(m.tiers[m.won - 1], m)} em sequência</p><button class="b l" data-a="close">Continuar</button>`); }
 }
 // Compara o humor nos dias com e sem cada coisa.
@@ -368,8 +382,14 @@ setInterval(() => { const c = $('#clock'); if (c && tm.start) c.textContent = cl
 
 /* ---------- Arquivados e configurações ---------- */
 const vArch = () => page({ title: 'Arquivados', body: `<div class="list" style="padding-top:8px">${S.all('habit').filter(h => h.archived).map(h => `<div class="row" tabindex="0" role="button" data-a="hmenu" data-id="${esc(h.id)}" style="--c:${hex(h.color)}"><span class="pill">${esc(h.name)}</span><span class="t"></span>${ic('dots')}</div>`).join('') || '<div class="empty"><b>Nada arquivado</b>Hábitos arquivados saem da lista, mas guardam o histórico</div>'}</div>` });
+const NOPUSH = {
+  ios: 'No iPhone, primeiro adicione o app à tela de início: no Safari, toque em Compartilhar e em "Adicionar à Tela de Início". Depois abra por lá e volte aqui.',
+  sem: 'Este navegador não mostra notificações. Tente abrir no Chrome.',
+  negado: 'As notificações estão bloqueadas. Libere este site nas configurações do navegador e abra o app de novo.',
+};
+const vPush = () => { const no = Push.obstacle(); return no ? `<p class="hint">${NOPUSH[no]}</p>` : `<p class="hint">${Push.isOn() ? 'Ligados neste aparelho. Escolha o horário em cada hábito, no campo Lembrete. Tarefas com horário avisam sozinhas.' : 'Receba um aviso na hora dos seus hábitos e tarefas, mesmo com o app fechado.'}</p><div class="foot in-page"><button class="b ${Push.isOn() ? '' : 'l'}" data-a="${Push.isOn() ? 'pushoff' : 'pushon'}">${ic('bell', 20)}${Push.isOn() ? 'Desligar lembretes' : 'Ligar lembretes'}</button></div>`; };
 function vCfg() {
-  return page({ title: 'Configurações', body: `<div class="sec">${ic('redo', 20)}<span>Sua conta</span></div><p class="hint">Conectado como <b>${esc(Auth.user().email)}</b><br><span class="sync">${esc(syncText())}</span></p><div class="foot in-page"><button class="b" data-a="profile">Meu perfil</button><button class="b red" data-a="logout">Sair</button><button class="b l" data-a="syncnow">Sincronizar agora</button></div><div class="sec">${ic('box', 20)}<span>Cópia de segurança</span></div><div class="foot in-page"><button class="b" data-a="import">Importar</button><button class="b" data-a="export">Exportar</button></div>` });
+  return page({ title: 'Configurações', body: `<div class="sec">${ic('redo', 20)}<span>Sua conta</span></div><p class="hint">Conectado como <b>${esc(Auth.user().email)}</b><br><span class="sync">${esc(syncText())}</span></p><div class="foot in-page"><button class="b" data-a="profile">Meu perfil</button><button class="b red" data-a="logout">Sair</button><button class="b l" data-a="syncnow">Sincronizar agora</button></div>${REMINDERS ? `<div class="sec">${ic('bell', 20)}<span>Lembretes</span></div>${vPush()}` : ''}<div class="sec">${ic('box', 20)}<span>Cópia de segurança</span></div><div class="foot in-page"><button class="b" data-a="import">Importar</button><button class="b" data-a="export">Exportar</button></div>` });
 }
 
 /* ---------- Login ---------- */
@@ -688,8 +708,9 @@ const A = {
   logout: async () => {
     await S.syncNow();
     const n = S.pending() + Social.pending();
-    ask('Sair da conta?', n ? `${n} mudanças ainda não foram enviadas e serão perdidas neste aparelho. Conecte à internet antes de sair.` : 'A cópia deste aparelho será apagada. Seus hábitos continuam salvos na sua conta.', 'Sair', () => {
-      localStorage.removeItem('habitos.medalhas.' + Auth.user().id); S.forget(); Social.forget(); localStorage.removeItem('habitos.timer'); tm = { start: 0, acc: 0, habit: '' }; draft = null; draftKey = ''; jf = { q: '', label: '', kind: '' };
+    ask('Sair da conta?', n ? `${n} mudanças ainda não foram enviadas e serão perdidas neste aparelho. Conecte à internet antes de sair.` : 'A cópia deste aparelho será apagada. Seus hábitos continuam salvos na sua conta.', 'Sair', async () => {
+      await Promise.race([Push.disable().catch(() => {}), new Promise(r => setTimeout(r, 3000))]);
+      localStorage.removeItem('habitos.medalhas.' + Auth.user().id); $('#notes').innerHTML = ''; S.forget(); Social.forget(); localStorage.removeItem('habitos.timer'); tm = { start: 0, acc: 0, habit: '' }; draft = null; draftKey = ''; jf = { q: '', label: '', kind: '' };
       Auth.logout(); go('#/hoje'); render();
     });
   },
@@ -753,6 +774,10 @@ const A = {
   gmenu: d => { const own = Social.team(d.id).owner === Social.me().id, id = esc(d.id); sheet(own ? `<h2>Grupo</h2><button class="b" data-a="go" data-to="#/editargrupo/${id}">Editar</button><button class="b red" data-a="gdel" data-id="${id}">Apagar grupo</button>` : `<h2>Grupo</h2><button class="b red" data-a="gleave" data-id="${id}">Sair do grupo</button>`); },
   gdel: d => ask('Apagar grupo?', 'O grupo e o progresso de todos serão apagados. Não dá para desfazer.', 'Apagar', async () => { if (await attempt(() => Social.act('delete_team', { p_team: d.id }), 'Grupo apagado')) go('#/amigos'); }),
   gleave: d => ask('Sair do grupo?', 'Seu progresso sai do grupo.', 'Sair', async () => { if (await attempt(() => Social.act('leave_team', { p_team: d.id, p_user: Social.me().id }), 'Você saiu do grupo')) go('#/amigos'); }),
+  pushon: async (d, el) => { el.disabled = true; await attempt(() => Push.enable(), 'Lembretes ligados neste aparelho'); render(); },
+  pushoff: async (d, el) => { el.disabled = true; await attempt(() => Push.disable(), 'Lembretes desligados'); render(); },
+  opennote: (d, el) => { el.parentNode.remove(); draftKey = ''; go(d.to); },
+  closenote: (d, el) => el.parentNode.remove(),
   react: d => { const t = Social.team(d.t), m = t?.members.find(x => x.id === d.id); if (m) sheet(F.reactBody(t, m)); },
   cheer: async (d, el) => { el.disabled = true; if (await attempt(() => Social.act('send_cheer', { p_team: d.t, p_to: d.id, p_emoji: d.e }), d.e === '👉' ? 'Cutucada enviada' : 'Reação enviada')) dlg.close(); else el.disabled = false; },
   cheers: () => { sheet(F.cheersBody(Social.cheers())); Social.act('see_cheers').catch(() => {}); },
@@ -849,13 +874,29 @@ document.addEventListener('touchend', e => { if (tx == null) return; const dx = 
 // Uma sincronização não pode redesenhar a tela no meio de uma digitação.
 const editing = () => ['novo', 'form', 'editar', 'tarefa', 'entrada', 'novogrupo', 'editargrupo'].includes(route()[0]);
 S.onChange(why => {
-  if (why === 'status') document.querySelectorAll('.sync').forEach(x => (x.textContent = syncText()));
-  else if (why === 'auth') { draftKey = ''; dlg.close(); render(); }
+  if (why === 'status') { document.querySelectorAll('.sync').forEach(x => (x.textContent = syncText())); if (S.status.state === 'ok') shareMedals(); }
+  else if (why === 'auth') { Push.check().catch(() => {}); draftKey = ''; dlg.close(); render(); }
   else if (why === 'local' || !editing()) render();
   if (why !== 'status' && Auth.user()) { L.setOff(S.daysOff()); checkMedals(why === 'local'); }
 });
+Push.onChange(() => { if (Auth.user() && route()[0] === 'config') render(); });
 Photos.onChange(() => { if (Auth.user() && route()[0] === 'habito' && W.tab() === 'fotos') render(); });
+// Avisos no canto da tela.
+Social.onNews(list => {
+  const box = $('#notes'), extra = list.length - 4;
+  for (const n of list.slice(0, 4)) addNote(`${n.who ? avatar(n.name, Social.photo(n.who), 36) : ''}<span><b>${esc(n.name)}</b> ${esc(n.text)}</span><i>${n.icon}</i>`, n.to);
+  if (extra > 0) addNote(`<span>E mais ${extra} ${extra === 1 ? 'novidade' : 'novidades'}</span>`, '#/amigos');
+  while (box.children.length > 5) box.firstChild.remove();
+});
+function addNote(html, to) {
+  const el = document.createElement('div');
+  el.className = 'ntf';
+  el.innerHTML = `<button data-a="opennote" data-to="${esc(to)}">${html}</button><button class="nx" data-a="closenote" aria-label="Fechar aviso">${ic('x', 18)}</button>`;
+  $('#notes').append(el);
+  setTimeout(() => el.remove(), 12000);
+}
 Social.onChange(err => {
+  if (Auth.user()) shareMedals();
   if (err) toast(err.message);
   if (!Auth.user() || editing() || (route()[0] === 'amigos' && document.activeElement?.matches('#fcode, #pname'))) return;
   render();
@@ -866,6 +907,8 @@ function wake() {
   S.syncNow();
   Social.refresh();
 }
+// Grupos e cutucadas chegam rápido com o app aberto.
+setInterval(() => { if (!document.hidden && Social.teams().length) Social.refresh(); }, 15000);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
 addEventListener('online', () => S.syncNow());
 setInterval(() => { if (!document.hidden) wake(); }, 60000);
@@ -876,3 +919,4 @@ if (recovery?.error) { recovery = null; toast('Esse link expirou. Peça um novo 
 S.syncNow();
 Social.refresh();
 if ('serviceWorker' in navigator && location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js');
+Push.check().catch(() => {});

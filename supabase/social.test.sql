@@ -30,6 +30,9 @@ begin
   perform public.add_friend(left(code_b, 5) || '-' || lower(substr(code_b, 6)));
   perform public.accept_friend(b);
   if public.get_photos(array[b]) <> '{}' then bad := bad || ' pedido-ja-ve-foto'; end if;
+  perform public.set_medals(7);
+  if public.social_state()->'me'->>'medals' <> '7' then bad := bad || ' medalhas'; end if;
+  if (public.social_state()->'friends'->0->>'medals') is not null then bad := bad || ' pedido-ja-ve-medalhas'; end if;
   if (public.social_state()->'friends'->0->>'accepted')::boolean then bad := bad || ' aceitou-o-proprio-pedido'; end if;
   t := public.save_team('{"name":"Teste","color":"#9fa8da","mode":"sum","target":100,"unit":"km","period":"month","start":"2026-01-01","end":""}');
   begin perform public.invite_team(t, b); bad := bad || ' convidou-sem-amizade'; exception when raise_exception then null; end;
@@ -40,6 +43,7 @@ begin
 
   perform set_config('request.jwt.claims', json_build_object('sub', b)::text, true);
   perform public.accept_friend(a);
+  if public.social_state()->'friends'->0->>'medals' is distinct from '7' then bad := bad || ' ranking-do-amigo'; end if;
   if public.get_photos(array[a]) = '{}' or not (public.social_state()->'photos') ? a::text then bad := bad || ' amigo-nao-ve-foto'; end if;
   perform set_config('request.jwt.claims', json_build_object('sub', a)::text, true);
   perform public.invite_team(t, b);
