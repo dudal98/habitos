@@ -53,6 +53,17 @@ begin
   perform public.join_team(t);
   perform public.set_progress(t, current_date, 7);
   if jsonb_array_length(public.social_state()->'teams'->0->'members') <> 2 then bad := bad || ' membro-nao-ve-grupo'; end if;
+  perform public.send_cheer(t, a, '👏'); perform public.send_cheer(t, a, '👏');
+  begin perform public.send_cheer(t, b, '👏'); bad := bad || ' reagiu-a-si'; exception when raise_exception then null; end;
+  begin perform public.send_cheer(t, a, 'oi'); bad := bad || ' reacao-invalida'; exception when raise_exception then null; end;
+  s := public.social_state();
+  if jsonb_array_length(s->'cheered') <> 1 or s->'cheers' <> '[]' then bad := bad || ' reacao-enviada'; end if;
+  perform public.see_cheers();
+  perform set_config('request.jwt.claims', json_build_object('sub', a)::text, true);
+  if public.social_state()->'cheers'->0->>'name' is distinct from 'Bia' then bad := bad || ' reacao-nao-chega'; end if;
+  perform public.see_cheers();
+  if public.social_state()->'cheers' <> '[]' then bad := bad || ' reacao-nao-some'; end if;
+  perform set_config('request.jwt.claims', json_build_object('sub', b)::text, true);
   begin perform public.save_team(jsonb_build_object('id', t, 'name', 'x', 'color', '#9fa8da', 'target', 1)); bad := bad || ' membro-edita'; exception when raise_exception then null; end;
   begin perform public.leave_team(t, a); bad := bad || ' membro-remove-dono'; exception when raise_exception then null; end;
   perform public.delete_team(t);
@@ -62,6 +73,7 @@ begin
   perform set_config('request.jwt.claims', json_build_object('sub', c)::text, true);
   perform public.join_team(t);
   perform public.delete_team(t);
+  begin perform public.send_cheer(t, b, '👏'); bad := bad || ' estranho-reage'; exception when raise_exception then null; end;
   begin perform public.set_progress(t, current_date, 9); bad := bad || ' estranho-registra'; exception when raise_exception then null; end;
   begin perform public.leave_team(t, b); bad := bad || ' estranho-remove'; exception when raise_exception then null; end;
   s := public.social_state();

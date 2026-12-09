@@ -106,8 +106,9 @@ function vToday() {
   const alert = news() ? `<button class="alert" data-a="go" data-to="#/amigos">${ic('people', 20)}<span>${news() === 1 ? '1 convite esperando' : news() + ' convites esperando'}</span>${ic('right', 18)}</button>` : '';
   const teamSec = section('team', 'people', 'Metas do grupo', teams.map(teamRow).join(''), teams.filter(t => !L.teamView(t, sel, Social.me()?.id).done).length, teams.length);
   const rest = L.isOff(sel) ? `<div class="alert off">${ic('rest', 20)}<span>Dia de folga. Nada conta contra sua sequência.</span><button data-a="unrest">Remover</button></div>` : '';
+  const ch = Social.cheers(), cheer = ch.length ? `<button class="alert" data-a="cheers">${ic('smile', 20)}<span>${[...new Set(ch.map(c => c.emoji))].map(esc).join(' ')} ${ch.length === 1 ? `${esc(ch[0].name)} reagiu a você` : `${ch.length} reações para você`}</span>${ic('right', 18)}</button>` : '';
   const recap = sel === td && L.dow(td) < 2 && local('habitos.semana', '') !== lastWeek() && weekData(lastWeek()).rate != null ? `<button class="alert" data-a="go" data-to="#/semana">${ic('week', 20)}<span>O resumo da sua semana está pronto</span>${ic('right', 18)}</button>` : '';
-  const body = alert + recap + rest + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
+  const body = alert + cheer + recap + rest + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
     groups.map(([k, t, f]) => { const g = due.filter(f); return section(k, k === 'quit' ? 'ban' : 'rows', t, g.map(habitRow).join(''), g.filter(h => !L.isDone(h, S.logsOf(h), sel)).length, g.length); }).join('') + teamSec + section('later', 'rows', 'Hábitos que começaram depois', later.map(habitRow).join(''), later.length, later.length);
   return page({
     left: burger + btn('go', 'chart', 'Relatórios', 'sq bare', 'data-to="#/relatorios"'),
@@ -752,6 +753,9 @@ const A = {
   gmenu: d => { const own = Social.team(d.id).owner === Social.me().id, id = esc(d.id); sheet(own ? `<h2>Grupo</h2><button class="b" data-a="go" data-to="#/editargrupo/${id}">Editar</button><button class="b red" data-a="gdel" data-id="${id}">Apagar grupo</button>` : `<h2>Grupo</h2><button class="b red" data-a="gleave" data-id="${id}">Sair do grupo</button>`); },
   gdel: d => ask('Apagar grupo?', 'O grupo e o progresso de todos serão apagados. Não dá para desfazer.', 'Apagar', async () => { if (await attempt(() => Social.act('delete_team', { p_team: d.id }), 'Grupo apagado')) go('#/amigos'); }),
   gleave: d => ask('Sair do grupo?', 'Seu progresso sai do grupo.', 'Sair', async () => { if (await attempt(() => Social.act('leave_team', { p_team: d.id, p_user: Social.me().id }), 'Você saiu do grupo')) go('#/amigos'); }),
+  react: d => { const t = Social.team(d.t), m = t?.members.find(x => x.id === d.id); if (m) sheet(F.reactBody(t, m)); },
+  cheer: async (d, el) => { el.disabled = true; if (await attempt(() => Social.act('send_cheer', { p_team: d.t, p_to: d.id, p_emoji: d.e }), d.e === '👉' ? 'Cutucada enviada' : 'Reação enviada')) dlg.close(); else el.disabled = false; },
+  cheers: () => { sheet(F.cheersBody(Social.cheers())); Social.act('see_cheers').catch(() => {}); },
   gtoday: d => { sel = today(); teamSheet(Social.team(d.id)); },
   gtick: d => teamSheet(Social.team(d.id)),
   syncnow: async () => { await S.syncNow(); toast(S.status.msg); },

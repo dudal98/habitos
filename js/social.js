@@ -1,7 +1,7 @@
 // Amigos e grupos de metas. Ações pedem internet; o progresso marcado sem internet fica em fila.
 import * as Auth from './auth.js';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
-const EMPTY = { me: null, friends: [], teams: [], photos: {} };
+const EMPTY = { me: null, friends: [], teams: [], photos: {}, cheers: [], cheered: null };
 let uid = null, state = EMPTY, queue = {}, pics = {}, loaded = false, run = null;
 let listeners = [];
 export const onChange = f => listeners.push(f);
@@ -26,6 +26,10 @@ export const sent = () => state.friends.filter(f => !f.accepted && f.mine);
 export const teams = () => state.teams.filter(t => t.joined);
 export const invites = () => state.teams.filter(t => !t.joined);
 export const team = id => state.teams.find(t => t.id === id && t.joined) ?? null;
+// `cheered` só vem quando o banco já conhece as reações.
+export const cheers = () => state.cheers;
+export const canCheer = () => state.cheered != null;
+export const cheered = (id, to, emoji) => !!state.cheered?.some(c => c.team === id && c.to === to && c.emoji === emoji);
 export const pending = () => Object.keys(queue).length;
 export function forget() { const u = uid; open(null); if (u) localStorage.removeItem(key(u)); }
 

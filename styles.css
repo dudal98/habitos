@@ -217,6 +217,11 @@ textarea.in{width:100%;min-height:110px;background:transparent;border-color:var(
 .medals .won{filter:none;opacity:1;color:var(--text)}
 .medals b{display:block;font-size:26px;line-height:1.3}
 .win{font-size:72px;text-align:center;line-height:1.1}
+.cheers{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.cheers button{background:var(--btn);border-radius:12px;padding:14px 8px;font-size:14px}
+.cheers button:disabled{opacity:.5}
+.cheers b{display:block;font-size:34px;line-height:1.3}
+.mini.react{padding:0 8px;background:none;color:var(--mut);font-size:18px}
 .dot{background:var(--acc);color:#16161c;border-radius:10px;padding:1px 8px;font-size:13px;margin-left:6px}
 
 /* Peso */

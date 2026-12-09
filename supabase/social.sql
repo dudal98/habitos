@@ -54,6 +54,23 @@ create table if not exists public.team_progress (
   foreign key (team_id, user_id) references public.team_members on delete cascade
 );
 
+-- Reações entre membros do grupo. 👉 é a cutucada.
+create table if not exists public.cheers (
+  team_id    uuid not null,
+  from_id    uuid not null,
+  to_id      uuid not null check (to_id <> from_id),
+  day        date not null default (now() at time zone 'America/Sao_Paulo')::date,
+  emoji      text not null check (emoji in ('👏', '🔥', '💪', '👉')),
+  seen       boolean not null default false,
+  created_at timestamptz not null default now(),
+  primary key (team_id, from_id, to_id, day, emoji),
+  foreign key (team_id, from_id) references public.team_members on delete cascade,
+  foreign key (team_id, to_id) references public.team_members on delete cascade
+);
+create index if not exists cheers_to on public.cheers (to_id) where not seen;
+
+alter table public.cheers enable row level security;
+revoke all on public.cheers from public, anon, authenticated;
 alter table public.profiles enable row level security;
 alter table public.friendships enable row level security;
 alter table public.teams enable row level security;
@@ -93,6 +110,13 @@ language sql stable security definer set search_path = '' as $$
     'me', (select jsonb_build_object('id', p.user_id, 'name', p.name, 'code', p.code) from public.profiles p where p.user_id = auth.uid()),
     -- Só a versão de cada foto; o app baixa as que mudaram com get_photos.
     'photos', coalesce((select jsonb_object_agg(user_id, left(md5(photo), 8)) from public.profiles where photo is not null and user_id in (select public.photo_ids())), '{}'),
+    'cheers', coalesce((
+      select jsonb_agg(jsonb_build_object('team', t.id, 'teamName', t.name, 'from', p.user_id, 'name', p.name, 'emoji', c.emoji, 'day', c.day) order by c.created_at desc)
+      from public.cheers c join public.teams t on t.id = c.team_id join public.profiles p on p.user_id = c.from_id
+      where c.to_id = auth.uid() and not c.seen and c.created_at > now() - interval '14 days'), '[]'),
+    'cheered', coalesce((
+      select jsonb_agg(jsonb_build_object('team', c.team_id, 'to', c.to_id, 'emoji', c.emoji)) from public.cheers c
+      where c.from_id = auth.uid() and c.day = (now() at time zone 'America/Sao_Paulo')::date), '[]'),
     'friends', coalesce((
       select jsonb_agg(jsonb_build_object('id', p.user_id, 'name', p.name, 'accepted', f.accepted, 'mine', f.requester = auth.uid()) order by lower(p.name))
       from public.friendships f
@@ -226,6 +250,22 @@ begin
     on conflict (team_id, user_id, day) do update set value = excluded.value;
   end if;
 end $$;
+
+-- Uma reação de cada tipo por dia, só entre quem participa do grupo.
+create or replace function public.send_cheer(p_team uuid, p_to uuid, p_emoji text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_to = auth.uid() or (select count(*) from public.team_members where team_id = p_team and user_id in (auth.uid(), p_to) and joined) <> 2 then raise exception 'Só dá para reagir a quem está no mesmo grupo.'; end if;
+  if p_emoji not in ('👏', '🔥', '💪', '👉') then raise exception 'Reação inválida.'; end if;
+  insert into public.cheers (team_id, from_id, to_id, emoji) values (p_team, auth.uid(), p_to, p_emoji) on conflict do nothing;
+end $$;
+
+create or replace function public.see_cheers() returns void
+language sql security definer set search_path = '' as $$
+  update public.cheers set seen = true where to_id = auth.uid() and not seen;
+$$;
+revoke all on function public.send_cheer(uuid, uuid, text), public.see_cheers() from public, anon;
+grant execute on function public.send_cheer(uuid, uuid, text), public.see_cheers() to authenticated;
 
 revoke all on function public.photo_ids() from public, anon, authenticated;
 revoke all on function public.get_photos(uuid[]), public.set_photo(text) from public, anon;
