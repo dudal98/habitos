@@ -112,8 +112,14 @@ textarea.in{width:100%;min-height:110px;background:transparent;border-color:var(
 .cf>*{background:var(--dark);border-radius:7px;padding:8px 11px;white-space:nowrap}
 .cf .lab{padding:0;display:flex;overflow:hidden;min-width:0}
 .cf .lab>*{padding:8px 10px;overflow:hidden;text-overflow:ellipsis}
-.cf .lab :first-child{flex:none;max-width:60%;background:var(--c);color:#16161c}
-.cf button{margin-left:auto}
+.cf .lab>:first-child{flex:0 1 auto;min-width:40px;background:var(--c);color:#16161c}
+.cf button{margin-left:auto;flex:none}
+.cf .lab>*+*{flex:none;max-width:75%}
+.jlog{cursor:default}
+.jlog .cf{border:0}
+.jlog .cf>span:first-child{flex:none;font-weight:600}
+.jlog .lab>*+*{color:var(--mut);font-weight:500}
+.jmore{display:block;margin:12px auto}
 .ed{min-height:42vh;padding:16px;outline:0;font-size:17px}
 .ed:empty:before{content:"Como foi seu dia?";color:#8a8a8a}
 .tb{scrollbar-width:none;display:flex;gap:4px;overflow-x:auto;padding:8px;border-bottom:2px solid var(--line);background:var(--dark);position:sticky;top:0;z-index:1}

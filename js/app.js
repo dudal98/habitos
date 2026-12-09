@@ -27,7 +27,7 @@ const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
 const route = () => (location.hash.replace(/^#\//, '') || 'hoje').split('/');
 
 let sel = today(), lastDay = sel, calDate = sel, rep = { mode: 'year', date: sel }, hmonth = sel;
-let jf = { q: '', label: '', kind: '' }, draft = null, draftKey = '', find = '';
+let jf = { q: '', label: '', kind: '' }, jmax = 60, jhit = null, draft = null, draftKey = '', find = '';
 let collapsed = local('habitos.fechados', {});
 const habits = () => S.all('habit').filter(h => !h.archived).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
 const toast = m => { const t = $('#toast'); t.textContent = m; t.className = 'on'; clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = ''), 2600); };
@@ -262,16 +262,25 @@ function vTodo(id) {
 const labels = () => habits().map(h => [h.id, h.name]);
 function entryCards() {
   const q = jf.q.toLowerCase();
-  const es = S.all('entry').filter(e => (!jf.label || e.habitId === jf.label) && (!jf.kind || (jf.kind === 'with') === !!S.get(e.habitId)) && (!q || plain(e.html).toLowerCase().includes(q)))
-    .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
-  return es.map(e => {
+  const list = [];
+  if (jf.kind !== 'log') for (const e of S.all('entry')) if ((!jf.label || e.habitId === jf.label) && (!['with', 'no'].includes(jf.kind) || (jf.kind === 'with') === !!S.get(e.habitId)) && (!q || plain(e.html).toLowerCase().includes(q))) list.push({ k: e.date + (e.time ?? ''), e });
+  if (!jf.kind || jf.kind === 'log') for (const l of S.all('log')) {
+    const h = S.get(l.habitId);
+    if (!h || (jf.label && h.id !== jf.label) || (q && !h.name.toLowerCase().includes(q))) continue;
+    if (h.type === 'mood' || h.type === 'weight') list.push({ k: l.date + (l.time ?? ''), l, h, t: l.time ?? '', v: h.type === 'mood' ? `${moodOf(l.value)[1]} ${num(l.value)}%` : esc(W.summary(h, l)) });
+    else L.hitsOf(l).forEach((x, i) => list.push({ k: l.date + x.t, l, h, i, t: x.t, v: h.type === 'quit' ? 'Recaída' : `${num(x.v)} ${esc(unitOf(h.unit, x.v))}` }));
+  }
+  list.sort((a, b) => b.k.localeCompare(a.k) || (b.i ?? 0) - (a.i ?? 0));
+  const more = list.length > jmax ? '<button class="b jmore" data-a="jmore">Mostrar mais</button>' : '';
+  return list.slice(0, jmax).map(({ e, l, h: lh, i, t, v }) => {
+    if (l) return `<div class="card jlog"><div class="cf"><span>${dm(l.date)}${t ? ', ' + esc(t) : ''}</span><span class="lab" style="--c:${hex(lh.color)}"><span>${esc(lh.name)}</span><span>${v}</span></span><button data-a="${i == null ? 'medit' : 'jhit'}" data-id="${esc(l.id)}" data-i="${i ?? ''}" aria-label="Opções do registro de ${esc(lh.name)}">${ic('dots', 18)}</button></div></div>`;
     const h = S.get(e.habitId), id = esc(e.id);
     return `<article class="card" tabindex="0" data-a="go" data-to="#/entrada/${id}"><div class="txt">${clean(e.html)}</div><div class="cf"><span>${dm(e.date)}, ${esc(e.time)}</span>${h ? `<span class="lab" style="--c:${hex(h.color)}"><span>${esc(h.name)}</span>${h.type === 'quit' || (h.type !== 'count' && h.type !== 'journal' && S.logsOf(h)[e.date] == null) ? '' : `<span>${valueText(h, e.date)}</span>`}</span>` : ''}<button data-a="emenu" data-id="${id}" aria-label="Opções da entrada">${ic('dots', 18)}</button></div></article>`;
-  }).join('') || '<div class="empty"><b>Nenhuma entrada</b>Toque no botão + para escrever</div>';
+  }).join('') + more || '<div class="empty"><b>Nada por aqui</b>Seus registros aparecem aqui. Toque no botão + para escrever</div>';
 }
 const vJournal = () => page({
   title: 'Diário', cls: 'fab-room', body: `<div id="entries">${entryCards()}</div>`,
-  extra: `<div class="tools"><input class="in" type="search" id="jq" placeholder="Buscar" aria-label="Buscar no diário" value="${esc(jf.q)}"><select class="in" data-j="label" aria-label="Filtrar por hábito">${opts([['', 'Hábitos'], ...labels()], jf.label)}</select><select class="in" data-j="kind" aria-label="Filtrar entradas">${opts([['', 'Todas'], ['with', 'Com hábito'], ['no', 'Sem hábito']], jf.kind)}</select></div>`,
+  extra: `<div class="tools"><input class="in" type="search" id="jq" placeholder="Buscar" aria-label="Buscar no diário" value="${esc(jf.q)}"><select class="in" data-j="label" aria-label="Filtrar por hábito">${opts([['', 'Hábitos'], ...labels()], jf.label)}</select><select class="in" data-j="kind" aria-label="Filtrar entradas">${opts([['', 'Tudo'], ['log', 'Só registros'], ['note', 'Só notas'], ['with', 'Notas com hábito'], ['no', 'Notas sem hábito']], jf.kind)}</select></div>`,
   foot: `<button class="fab" data-a="go" data-to="#/entrada/nova" aria-label="Nova entrada">${ic('plus', 30)}</button>`,
 });
 const FORMATS = [['bold', '<b>N</b>', 'Negrito'], ['italic', '<i>I</i>', 'Itálico'], ['underline', '<u>S</u>', 'Sublinhado'], ['strikeThrough', '<s>R</s>', 'Riscado'], ['insertUnorderedList', ic('bullets', 20), 'Lista'], ['check', ic('checkbox', 20), 'Caixa de seleção'],
@@ -712,6 +721,21 @@ const A = {
   arch: d => { const h = S.get(d.id); dlg.close(); S.put({ ...h, archived: !h.archived }); go(h.archived ? '#/hoje' : '#/arquivados'); },
   delhabit: d => ask('Excluir hábito?', 'O hábito e o histórico somem de todos os aparelhos. Para só tirar da lista, use Arquivar.', 'Excluir', () => { const h = S.get(d.id); S.del([...S.all('log').filter(l => l.habitId === d.id).map(l => l.id), d.id]); if (h.type === 'weight') Photos.removeAll(d.id).catch(() => {}); go('#/hoje'); }),
   emenu: d => sheet(`<h2>Entrada</h2><button class="b" data-a="go" data-to="#/entrada/${esc(d.id)}">Editar</button><button class="b red" data-a="delentry" data-id="${esc(d.id)}">Excluir</button>`),
+  jmore: () => { jmax += 100; $('#entries').innerHTML = entryCards(); },
+  jhit: d => {
+    const l = S.get(d.id), h = l && S.get(l.habitId), x = h && L.hitsOf(l)[+d.i];
+    if (!x) return;
+    jhit = { id: l.id, i: +d.i };
+    sheet(`<h2>${esc(h.name)}</h2><p>${dm(l.date)}</p><label class="f">Hora<input class="in" type="time" id="jht" value="${esc(x.t)}"></label>${h.type === 'quit' ? '' : `<label class="f">Quantidade<input class="in" type="number" inputmode="decimal" step="any" min="0" id="jhv" value="${x.v}"></label>`}<button class="b l" data-a="jsave">Salvar</button><button class="b" data-a="go" data-to="#/habito/${esc(h.id)}">Ver hábito</button><button class="b red" data-a="jdel">Excluir registro</button>`);
+  },
+  jsave: () => {
+    const l = S.get(jhit.id), hits = l ? L.hitsOf(l) : [], x = hits[jhit.i], v = $('#jhv')?.valueAsNumber;
+    if (!x) return dlg.close();
+    if ($('#jhv') && !(v > 0) && !(v === 0 && x.v === 0)) return toast('Digite um número maior que zero');
+    x.t = $('#jht').value; if ($('#jhv')) x.v = v;
+    dlg.close(); S.setHits(l, hits); toast('Registro salvo');
+  },
+  jdel: () => { const { id, i } = jhit; ask('Excluir registro?', 'Não dá para desfazer.', 'Excluir', () => { const l = S.get(id); if (l) S.setHits(l, L.hitsOf(l).filter((_, k) => k !== i)); }); },
   delentry: d => ask('Excluir entrada?', 'Não dá para desfazer.', 'Excluir', () => { draftKey = ''; S.del([d.id]); go('#/diario'); }),
   saveentry: d => {
     const html = clean($('#ed').innerHTML);
@@ -917,8 +941,8 @@ document.addEventListener('input', e => {
     if (f === 'name' && $('#hname')) $('#hname').textContent = el.value || 'Personalizado';
     if ('r' in el.dataset) render();
   } else if (el.id === 'find') { find = el.value; const p = el.selectionStart; render(); const n = $('#find'); n.focus(); n.setSelectionRange(p, p); }
-  else if (el.id === 'jq') { jf.q = el.value; $('#entries').innerHTML = entryCards(); }
-  else if (el.dataset?.j) { jf[el.dataset.j] = el.value; $('#entries').innerHTML = entryCards(); }
+  else if (el.id === 'jq') { jf.q = el.value; jmax = 60; $('#entries').innerHTML = entryCards(); }
+  else if (el.dataset?.j) { jf[el.dataset.j] = el.value; jmax = 60; $('#entries').innerHTML = entryCards(); }
   else if (el.dataset?.t) { tm[el.dataset.t] = el.value; saveTm(); render(); }
 });
 document.addEventListener('change', e => { if (e.target.type === 'checkbox' && e.target.closest('#ed')) { e.target.toggleAttribute('checked', e.target.checked); draft.html = $('#ed').innerHTML; } });

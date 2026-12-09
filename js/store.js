@@ -1,5 +1,5 @@
 // Dados do usuário: cópia local por conta + sincronização com o banco.
-import { validItems } from './logic.js';
+import { validItems, nextHits, hitsTotal, ymd, pad } from './logic.js';
 import * as Auth from './auth.js';
 const OLD = 'habitos.dados', OLD_SYNC = 'habitos.sync';
 const read = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
@@ -51,8 +51,14 @@ export const setOff = (days, on) => write(days.map(date => { const id = `log:off
 export const del = ids => write(ids.filter(id => items[id]).map(id => ({ id, kind: items[id].kind, deleted: true })));
 export const setLog = (habitId, date, value) => {
   const id = `log:${habitId}:${date}`;
-  put(value == null ? { id, kind: 'log', deleted: true } : { id, kind: 'log', habitId, date, value });
+  // A hora só vale para o que foi registrado no próprio dia.
+  const n = new Date(), t = ymd(n) === date ? `${pad(n.getHours())}:${pad(n.getMinutes())}` : '';
+  put(value == null ? { id, kind: 'log', deleted: true } : { id, kind: 'log', habitId, date, value, hits: nextHits(get(id), value, t) });
 };
+// Corrige ou apaga um dos horários do dia.
+export function setHits(log, hits) {
+  put(hits.length ? { ...log, value: hitsTotal(hits), hits: hits.sort((a, b) => a.t.localeCompare(b.t)) } : { id: log.id, kind: 'log', deleted: true });
+}
 // Índice { hábito: { data: valor } }; o hábito tipo diário conta as entradas escritas.
 export function logsOf(h) {
   if (!idx) {

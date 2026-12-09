@@ -223,3 +223,29 @@ export function contrast(list) {
 // Um único emoji (bandeiras e famílias contam como um).
 const EMOJI = /^[\u200d\u20e3\u2190-\u2bff\u3030\u303d\u3297\u3299\ufe0f\u{1f000}-\u{1faff}\u{e0020}-\u{e007f}]{1,16}$/u;
 export const isEmoji = s => typeof s === 'string' && EMOJI.test(s) && /\p{Extended_Pictographic}|\p{Regional_Indicator}/u.test(s) && [...new Intl.Segmenter('pt-BR').segment(s)].length === 1;
+
+/* ---- Cada toque em "registrar" ---- */
+// O registro do dia guarda o total e, em `hits`, o que entrou em cada horário: [{ t: '12:06', v: 1 }].
+const r2 = n => Math.round(n * 100) / 100;
+export const hitsTotal = hits => r2(hits.reduce((a, x) => a + x.v, 0));
+export function hitsOf(log) {
+  const value = Number(log.value) || 0;
+  const hits = (Array.isArray(log.hits) ? log.hits : []).map(x => ({ t: /^\d\d:\d\d$/.test(x?.t) ? x.t : '', v: Number(x?.v) || 0 }));
+  if (hits.length && hitsTotal(hits) === r2(value)) return hits;
+  // Registro antigo: só dá para saber a hora se ele foi feito no próprio dia.
+  const d = new Date(log.updatedAt ?? NaN), same = !isNaN(d) && ymd(d) === log.date;
+  return [{ t: same ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : '', v: value }];
+}
+// Horários depois de o total do dia passar a ser `value`; o que diminui sai do mais recente.
+export function nextHits(log, value, t) {
+  let hits = log ? hitsOf(log) : [], d = r2(value - hitsTotal(hits));
+  if (d > 0) {
+    hits = hits.filter(x => x.v > 0);
+    if (hits.at(-1)?.t === t) hits.at(-1).v = r2(hits.at(-1).v + d); else hits.push({ t, v: d });
+  }
+  while (d < 0 && hits.length) {
+    const last = hits.at(-1);
+    if (last.v + d > 0) { last.v = r2(last.v + d); d = 0; } else { d = r2(d + last.v); hits.pop(); }
+  }
+  return hits.length ? hits : [{ t, v: value }];
+}

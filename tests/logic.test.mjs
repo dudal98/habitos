@@ -137,3 +137,14 @@ test('sequência do grupo', () => {
   // Grupo encerrado: o último período incompleto quebra.
   assert.equal(L.teamStreak(t([m('ana', { '2026-11-16': 3 })], { end: '2026-11-28' }), T).n, 0);
 });
+test('horários do dia: soma, junta, diminui e aproveita registro antigo', () => {
+  const l = (value, hits) => ({ date: T, value, hits });
+  assert.deepEqual(L.nextHits(null, 1, '12:00'), [{ t: '12:00', v: 1 }]);
+  assert.deepEqual(L.nextHits(l(1, [{ t: '12:00', v: 1 }]), 2, '12:06'), [{ t: '12:00', v: 1 }, { t: '12:06', v: 1 }]);
+  assert.deepEqual(L.nextHits(l(1, [{ t: '12:00', v: 1 }]), 2.5, '12:00'), [{ t: '12:00', v: 2.5 }]);
+  assert.deepEqual(L.nextHits(l(3, [{ t: '12:00', v: 1 }, { t: '12:06', v: 2 }]), 0.5, '13:00'), [{ t: '12:00', v: 0.5 }]);
+  assert.deepEqual(L.nextHits(l(0, [{ t: '12:00', v: 0 }]), 0, '13:00'), [{ t: '12:00', v: 0 }]);
+  assert.deepEqual(L.hitsOf({ date: T, value: 4, updatedAt: new Date(2026, 11, 9, 8, 5).getTime() }), [{ t: '08:05', v: 4 }]);
+  assert.deepEqual(L.hitsOf({ date: T, value: 4, updatedAt: new Date(2026, 11, 10, 8, 5).getTime() }), [{ t: '', v: 4 }]);
+  assert.deepEqual(L.hitsOf(l(4, 'x')), [{ t: '', v: 4 }]);
+});
