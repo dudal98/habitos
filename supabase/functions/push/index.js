@@ -2,8 +2,8 @@
 // Não guarda nenhuma chave no código: o par VAPID nasce aqui na primeira chamada e fica no banco.
 import { encrypt, vapid, newKeys, allowed } from './webpush.js';
 
-const URL_ = Deno.env.get('SUPABASE_URL'), KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-const db = (path, method = 'GET', body) => fetch(`${URL_}/rest/v1/${path}`, { method, body: body && JSON.stringify(body), headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' } });
+const URL_ = Deno.env.get('SUPABASE_URL'), KEY = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}').default;
+const db = (path, method = 'GET', body) => fetch(`${URL_}/rest/v1/${path}`, { method, body: body && JSON.stringify(body), headers: { apikey: KEY, ...(KEY.startsWith('sb_') ? {} : { Authorization: `Bearer ${KEY}` }), 'Content-Type': 'application/json' } });
 
 // Compara sem revelar, pelo tempo, quantas letras acertaram.
 function same(a, b) {

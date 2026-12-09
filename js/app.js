@@ -387,7 +387,7 @@ const NOPUSH = {
   sem: 'Este navegador não mostra notificações. Tente abrir no Chrome.',
   negado: 'As notificações estão bloqueadas. Libere este site nas configurações do navegador e abra o app de novo.',
 };
-const vPush = () => { const no = Push.obstacle(); return no ? `<p class="hint">${NOPUSH[no]}</p>` : `<p class="hint">${Push.isOn() ? 'Ligados neste aparelho. Escolha o horário em cada hábito, no campo Lembrete. Tarefas com horário avisam sozinhas.' : 'Receba um aviso na hora dos seus hábitos e tarefas, mesmo com o app fechado.'}</p><div class="foot in-page"><button class="b ${Push.isOn() ? '' : 'l'}" data-a="${Push.isOn() ? 'pushoff' : 'pushon'}">${ic('bell', 20)}${Push.isOn() ? 'Desligar lembretes' : 'Ligar lembretes'}</button></div>`; };
+const vPush = () => { const no = Push.obstacle(); return no ? `<p class="hint">${NOPUSH[no]}</p>` : `<p class="hint">${Push.isOn() ? 'Ligados neste aparelho. Escolha o horário em cada hábito, no campo Lembrete. Tarefas com horário avisam sozinhas.' : 'Receba um aviso na hora dos seus hábitos e tarefas, mesmo com o app fechado.'}</p><div class="foot in-page"><button class="b ${Push.isOn() ? '' : 'l'}" data-a="${Push.isOn() ? 'pushoff' : 'pushon'}">${ic('bell', 20)}${Push.isOn() ? 'Desligar lembretes' : 'Ligar lembretes'}</button>${Push.isOn() ? '<button class="b l" data-a="pushtest">Enviar teste</button>' : ''}</div>`; };
 function vCfg() {
   return page({ title: 'Configurações', body: `<div class="sec">${ic('redo', 20)}<span>Sua conta</span></div><p class="hint">Conectado como <b>${esc(Auth.user().email)}</b><br><span class="sync">${esc(syncText())}</span></p><div class="foot in-page"><button class="b" data-a="profile">Meu perfil</button><button class="b red" data-a="logout">Sair</button><button class="b l" data-a="syncnow">Sincronizar agora</button></div>${REMINDERS ? `<div class="sec">${ic('bell', 20)}<span>Lembretes</span></div>${vPush()}` : ''}<div class="sec">${ic('box', 20)}<span>Cópia de segurança</span></div><div class="foot in-page"><button class="b" data-a="import">Importar</button><button class="b" data-a="export">Exportar</button></div>` });
 }
@@ -775,6 +775,7 @@ const A = {
   gdel: d => ask('Apagar grupo?', 'O grupo e o progresso de todos serão apagados. Não dá para desfazer.', 'Apagar', async () => { if (await attempt(() => Social.act('delete_team', { p_team: d.id }), 'Grupo apagado')) go('#/amigos'); }),
   gleave: d => ask('Sair do grupo?', 'Seu progresso sai do grupo.', 'Sair', async () => { if (await attempt(() => Social.act('leave_team', { p_team: d.id, p_user: Social.me().id }), 'Você saiu do grupo')) go('#/amigos'); }),
   pushon: async (d, el) => { el.disabled = true; await attempt(() => Push.enable(), 'Lembretes ligados neste aparelho'); render(); },
+  pushtest: () => attempt(() => Push.test(), 'Enviado. A notificação chega em alguns segundos.'),
   pushoff: async (d, el) => { el.disabled = true; await attempt(() => Push.disable(), 'Lembretes desligados'); render(); },
   opennote: (d, el) => { el.parentNode.remove(); draftKey = ''; go(d.to); },
   closenote: (d, el) => el.parentNode.remove(),

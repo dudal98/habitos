@@ -69,6 +69,15 @@ begin
   if v is not null then perform public.push_call(jsonb_build_object('subs', v, 'msg', p_msg)); end if;
 end $$;
 
+-- Botão "Enviar teste": só para os próprios aparelhos, uma vez por minuto.
+create or replace function public.push_test() returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  insert into public.push_sent (user_id, key, day) values (auth.uid(), 'teste', to_char(now(), 'YYYY-MM-DD HH24:MI')) on conflict do nothing;
+  if not found then raise exception 'Espere um minuto para testar de novo.'; end if;
+  perform public.push_send(auth.uid(), '{"title": "Deu certo!", "body": "Seus lembretes vão aparecer assim.", "url": "#/config", "tag": "teste"}');
+end $$;
+
 -- Número guardado em jsonb, sem quebrar com outro tipo.
 create or replace function public.push_num(v jsonb) returns numeric
 language sql immutable set search_path = '' as $$ select case jsonb_typeof(v) when 'number' then (v #>> '{}')::numeric end; $$;
@@ -125,9 +134,9 @@ end $$;
 drop trigger if exists push_cheer on public.cheers;
 create trigger push_cheer after insert on public.cheers for each row execute function public.push_cheer();
 
-revoke all on function public.push_key(), public.save_sub(text, text, text, text), public.delete_sub(text), public.push_call(jsonb), public.push_send(uuid, jsonb),
+revoke all on function public.push_key(), public.save_sub(text, text, text, text), public.delete_sub(text), public.push_test(), public.push_call(jsonb), public.push_send(uuid, jsonb),
   public.push_num(jsonb), public.push_due(timestamptz), public.push_tick(), public.push_cheer() from public, anon, authenticated;
-grant execute on function public.push_key(), public.save_sub(text, text, text, text), public.delete_sub(text) to authenticated;
+grant execute on function public.push_key(), public.save_sub(text, text, text, text), public.delete_sub(text), public.push_test() to authenticated;
 
 -- Cria as chaves na primeira vez e confere os lembretes a cada minuto.
 select public.push_call('{"init": true}');

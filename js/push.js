@@ -40,3 +40,4 @@ export async function disable() {
   if (s) { await rpc('delete_sub', { p_endpoint: s.endpoint }).catch(() => {}); await s.unsubscribe(); }
   set(false);
 }
+export const test = () => rpc('push_test');

@@ -1,5 +1,6 @@
 // O que mudou, do mais novo ao mais antigo. Aparece ao tocar na versão.
 export const NEWS = [
+  ['9 dez', 'Lembretes no celular: ligue em Configurações e escolha o horário em cada hábito'],
   ['9 dez', 'Ranking de medalhas entre amigos'],
   ['9 dez', 'Avisos na tela: cutucadas, convites e progresso do grupo'],
   ['9 dez', 'Reações no grupo: mande 👏 ou cutuque quem está devendo'],

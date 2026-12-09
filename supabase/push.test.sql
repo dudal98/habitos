@@ -14,7 +14,10 @@ begin
   begin perform secret from public.push_config; bad := bad || ' segredo-aberto'; exception when insufficient_privilege then null; end;
   begin perform public.push_call('{}'); bad := bad || ' envio-aberto'; exception when insufficient_privilege then null; end;
   begin perform public.push_tick(); bad := bad || ' rotina-aberta'; exception when insufficient_privilege then null; end;
+  perform public.push_test();
+  begin perform public.push_test(); bad := bad || ' teste-sem-limite'; exception when raise_exception then null; end;
   execute 'reset role';
+  delete from public.push_sent where user_id = a;
 
   insert into public.records (user_id, id, data, updated_at)
   select a, i, d || jsonb_build_object('id', i), 1 from (values
