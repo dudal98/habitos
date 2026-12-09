@@ -1,5 +1,7 @@
 # Hábitos
 
+**Abrir o app: https://dudal98.github.io/habitos/**
+
 Rastreador de hábitos, tarefas e diário para celular e PC, inspirado no HelloHabit. Site estático, sem etapa de build.
 
 - Rodar: `npm start` e abrir http://localhost:5173
