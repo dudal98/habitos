@@ -169,6 +169,26 @@ export function teamView(t, date, meId) {
   return { rows, total, mine, doneCount, percent: t.mode === 'sum' ? total / t.target * 100 : rows.length ? doneCount / rows.length * 100 : 0, done: (t.mode === 'sum' ? total : mine) >= t.target };
 }
 
+// Sequência do grupo: períodos seguidos em que todos cumpriram (ou a soma chegou lá).
+// Quem entrou no meio de um período só é cobrado a partir do seguinte.
+export function teamStreak(t, today) {
+  const people = t.members.filter(m => m.joined);
+  if (t.period === 'total' || !people.length) return null;
+  const over = !!t.end && t.end < today, last = over ? t.end : today, old = addDays(today, -390);
+  let n = 0, best = 0, now = false, missing = [], left = 0;
+  for (let d = t.start > old ? t.start : old; d <= last;) {
+    const [a, b] = teamRange(t, d), days = range(a, b);
+    const all = people.map(m => ({ id: m.id, name: m.name, since: m.since ?? t.start, value: days.reduce((s, x) => s + Number(m.progress?.[x] ?? 0), 0) })).filter(m => m.since <= b);
+    const must = all.filter(m => m.since <= a), open = b >= today && !over;
+    left = t.target - all.reduce((s, m) => s + m.value, 0);
+    missing = (must.length ? must : all).filter(m => m.value < t.target);
+    now = t.mode === 'sum' ? left <= 0 : all.length > 0 && !missing.length;
+    if (now) best = Math.max(best, ++n); else if (!open && (t.mode === 'sum' || must.length)) n = 0;
+    d = addDays(b, 1);
+  }
+  return { n, best, now, missing, left, over };
+}
+
 /* ---- Peso ---- */
 export const stamp = (date, time) => new Date(`${date}T${time}`).getTime();
 export function periodRange(mode, d) {

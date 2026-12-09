@@ -57,6 +57,7 @@ begin
   perform public.join_team(t);
   perform public.set_progress(t, current_date, 7);
   if jsonb_array_length(public.social_state()->'teams'->0->'members') <> 2 then bad := bad || ' membro-nao-ve-grupo'; end if;
+  if exists (select 1 from jsonb_array_elements(public.social_state()->'teams'->0->'members') x where x->>'since' is null) then bad := bad || ' sem-data-de-entrada'; end if;
   perform public.send_cheer(t, a, '👏'); perform public.send_cheer(t, a, '👏');
   begin perform public.send_cheer(t, b, '👏'); bad := bad || ' reagiu-a-si'; exception when raise_exception then null; end;
   begin perform public.send_cheer(t, a, '<b>'); bad := bad || ' reacao-html'; exception when raise_exception then null; end;

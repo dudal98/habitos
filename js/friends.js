@@ -17,9 +17,21 @@ const small = (a, label, data, cls = '') => `<button class="mini ${cls}" data-a=
 export const bar = (p, color) => `<div class="pbar" style="--c:${hex(color)}" role="progressbar" aria-valuenow="${Math.round(p)}" aria-valuemin="0" aria-valuemax="100"><i style="width:${Math.min(100, p)}%"></i></div>`;
 
 const summary = (t, v) => (t.mode === 'sum' ? `${num(v.total)} / ${num(t.target)} ${esc(unitOf(t.unit, Number(t.target)))}` : `${v.doneCount} de ${v.rows.length} cumpriram`);
+const UNIT = { day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'] }, NOW = { day: 'hoje', week: 'nesta semana', month: 'neste mês' };
+const run = (t, n) => `${num(n)} ${UNIT[t.period][n === 1 ? 0 : 1]} em sequência`;
+function streakCard(t, meId) {
+  const s = L.teamStreak(t, L.ymd(new Date()));
+  if (!s || t.start > L.ymd(new Date())) return '';
+  const why = s.n ? 'manter a sequência' : 'começar uma sequência', names = s.missing.map(m => (m.id === meId ? 'você' : esc(m.name))).sort((a, b) => (b === 'você') - (a === 'você'));
+  const who = names.length > 3 ? `${names.length} pessoas` : names.length > 1 ? `${names.slice(0, -1).join(', ')} e ${names.at(-1)}` : names[0];
+  const text = s.over ? '' : s.now ? (t.mode === 'sum' ? `O grupo já cumpriu a meta ${NOW[t.period]}.` : `Todo mundo já cumpriu ${NOW[t.period]}.`)
+    : t.mode === 'sum' ? `Faltam ${num(s.left)} ${esc(unitOf(t.unit, s.left))} ${NOW[t.period]} para ${why}.` : who ? `Falta${names.length > 1 ? 'm' : ''} ${who} ${NOW[t.period]} para ${why}.` : '';
+  return `<div class="fire ${s.n ? 'on' : ''}"><i>🔥</i><div><b>${s.n ? run(t, s.n) : 'Sem sequência ainda'}</b>${text ? `<span>${text}</span>` : ''}${s.best > s.n ? `<span>Recorde: ${num(s.best)} ${UNIT[t.period][s.best === 1 ? 0 : 1]}</span>` : ''}</div></div>`;
+}
 function card(t) {
   const v = L.teamView(t, L.ymd(new Date()), Social.me().id);
-  return `<div class="card team" tabindex="0" role="link" data-a="go" data-to="#/grupo/${esc(t.id)}" style="--c:${hex(t.color)}"><div class="tt"><span class="pill">${esc(t.name)}</span><span>${v.rows.length} ${v.rows.length === 1 ? 'membro' : 'membros'}</span></div><p>${kind(t)} · ${teamGoal(t)}</p>${bar(v.percent, t.color)}<p>${summary(t, v)}</p></div>`;
+  const s = L.teamStreak(t, L.ymd(new Date()));
+  return `<div class="card team" tabindex="0" role="link" data-a="go" data-to="#/grupo/${esc(t.id)}" style="--c:${hex(t.color)}"><div class="tt"><span class="pill">${esc(t.name)}</span><span>${v.rows.length} ${v.rows.length === 1 ? 'membro' : 'membros'}</span></div><p>${kind(t)} · ${teamGoal(t)}</p>${bar(v.percent, t.color)}<p>${summary(t, v)}${s?.n ? ` · 🔥 ${run(t, s.n)}` : ''}</p></div>`;
 }
 function ranking(me, fr) {
   if (me.medals == null || !fr.length) return '';
@@ -66,6 +78,7 @@ export function teamBody(t) {
   const unit = esc(unitOf(t.unit, 2)), inGroup = new Set(t.members.map(m => m.id));
   const waiting = t.members.filter(m => !m.joined), can = owner ? Social.friends().filter(f => !inGroup.has(f.id)) : [];
   return `<div class="big"><b>${t.mode === 'sum' ? `${num(v.total)} / ${num(t.target)}` : `${v.doneCount} / ${v.rows.length}`}</b><span>${t.mode === 'sum' ? `${unit} ${when}` : `cumpriram a meta ${when}`}</span>${bar(v.percent, t.color)}${t.end && t.end < L.ymd(new Date()) ? '<span>Meta encerrada</span>' : ''}</div>
+${streakCard(t, meId)}
 ${sec('flag', 'Classificação')}<div class="list">${v.rows.map((m, i) => `<div class="row plain rank ${m.id === meId ? 'me' : ''}" style="--c:${hex(t.color)}"><span class="ti">${i + 1}</span>${avatar(m.name, Social.photo(m.id), 36, t.color)}<span class="t">${m.id === meId ? 'Você' : esc(m.name)}${m.id === t.owner ? ' <small>criou o grupo</small>' : ''}${bar(m.value / t.target * 100, t.color)}</span><span class="v">${num(m.value)} ${t.mode === 'each' ? `/ ${num(t.target)} ` : ''}${unit}</span>${t.mode === 'each' && m.value >= t.target ? `<span class="ok">${ic('check', 20)}</span>` : ''}${Social.canCheer() && m.id !== meId ? `<button class="mini react" data-a="react" data-t="${esc(t.id)}" data-id="${esc(m.id)}" aria-label="Reagir a ${esc(m.name)}">${Social.sentTo(t.id, m.id).slice(0, 3).map(esc).join('') || ic('smile', 22)}</button>` : ''}${owner && m.id !== meId ? `<button class="mini" data-a="tkick" data-t="${esc(t.id)}" data-id="${esc(m.id)}" aria-label="Remover ${esc(m.name)}">${ic('x', 16)}</button>` : ''}</div>`).join('')}</div>
 ${waiting.length || can.length ? `${sec('people', 'Convidar amigos')}<div class="list">${waiting.map(m => row(m.id, m.name, `<span class="mut">Convidado</span><button class="mini" data-a="tkick" data-t="${esc(t.id)}" data-id="${esc(m.id)}" aria-label="Cancelar convite">${ic('x', 16)}</button>`)).join('')}${can.map(f => row(f.id, f.name, small('tinvite', 'Convidar', `data-t="${esc(t.id)}" data-id="${esc(f.id)}"`))).join('')}</div>` : owner ? '<p class="hint">Adicione amigos para poder convidá-los.</p>' : ''}`;
 }

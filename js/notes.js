@@ -1,5 +1,5 @@
 // Avisos no canto da tela: o que mudou nos grupos e amizades desde a última atualização.
-import { teamView, isEmoji } from './logic.js';
+import { teamView, teamStreak, isEmoji } from './logic.js';
 const CHEER = { '👏': 'mandou parabéns', '🔥': 'disse que você está voando', '💪': 'mandou força', '👉': 'cutucou você' };
 const sum = m => Object.values(m?.progress ?? {}).reduce((a, b) => a + Number(b), 0);
 
@@ -26,6 +26,11 @@ export function changes(a, b, today) {
       const of = x => teamView({ ...x, target: t.target, period: t.period }, today, me).rows.find(r => r.id === m.id)?.value ?? 0;
       const won = t.mode === 'each' && of(t) >= t.target && of(old) < t.target;
       out.push({ icon: won ? '🎉' : '✅', who: m.id, name: m.name, text: won ? `cumpriu a meta em ${t.name}` : `registrou progresso em ${t.name}`, to });
+    }
+    if (t.mode === 'each') {
+      const n = teamStreak(t, today), p = teamStreak({ ...t, members: old.members }, today);
+      const unit = { day: 'dias', week: 'semanas', month: 'meses' }[t.period];
+      if (n?.now && p && !p.now && t.members.filter(m => m.joined).length > 1) out.push({ icon: '🔥', who: null, name: t.name, text: n.n > 1 ? `chegou a ${n.n} ${unit} em sequência` : 'cumpriu a meta com todo mundo', to });
     }
     if (t.mode === 'sum') {
       const n = teamView(t, today, me), p = teamView({ ...old, target: t.target, period: t.period, mode: 'sum' }, today, me);

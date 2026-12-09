@@ -46,6 +46,8 @@ create table if not exists public.team_members (
   joined  boolean not null default false,
   primary key (team_id, user_id)
 );
+-- Desde quando a pessoa participa: a sequência do grupo só cobra os períodos inteiros dela.
+alter table public.team_members add column if not exists since date;
 create index if not exists team_members_user on public.team_members (user_id);
 
 create table if not exists public.team_progress (
@@ -77,6 +79,7 @@ alter table public.cheers add constraint cheers_emoji_check check (emoji ~ '^[�
 alter table public.cheers add column if not exists msg text not null default '' check (length(msg) <= 40);
 create index if not exists cheers_to on public.cheers (to_id) where not seen;
 
+update public.team_members m set since = coalesce((select min(day) from public.team_progress g where g.team_id = m.team_id and g.user_id = m.user_id), (now() at time zone 'America/Sao_Paulo')::date) where joined and since is null;
 alter table public.cheers enable row level security;
 revoke all on public.cheers from public, anon, authenticated;
 alter table public.profiles enable row level security;
@@ -135,9 +138,9 @@ language sql stable security definer set search_path = '' as $$
         'id', t.id, 'name', t.name, 'color', t.color, 'mode', t.mode, 'target', t.target, 'unit', t.unit, 'period', t.period,
         'start', t.start_on, 'end', t.end_on, 'owner', t.owner, 'ownerName', o.name, 'joined', m.joined,
         'members', case when not m.joined then '[]'::jsonb else (
-          select jsonb_agg(jsonb_build_object('id', x.user_id, 'name', xp.name, 'joined', x.joined, 'progress', coalesce((
+          select jsonb_agg(jsonb_build_object('id', x.user_id, 'name', xp.name, 'joined', x.joined, 'since', x.since, 'progress', coalesce((
             select jsonb_object_agg(g.day::text, g.value) from public.team_progress g
-            where g.team_id = x.team_id and g.user_id = x.user_id and (t.period = 'total' or g.day >= current_date - 70)), '{}')))
+            where g.team_id = x.team_id and g.user_id = x.user_id and (t.period = 'total' or g.day >= current_date - 400)), '{}')))
           from public.team_members x join public.profiles xp on xp.user_id = x.user_id
           where x.team_id = t.id and (x.joined or t.owner = auth.uid())) end
       ) order by t.created_at)
@@ -215,7 +218,7 @@ begin
   insert into public.teams (owner, name, color, mode, target, unit, period, start_on, end_on)
   values (auth.uid(), btrim(p->>'name'), lower(p->>'color'), p->>'mode', (p->>'target')::numeric, p->>'unit', p->>'period', (p->>'start')::date, nullif(p->>'end', '')::date)
   returning id into v_id;
-  insert into public.team_members (team_id, user_id, joined) values (v_id, auth.uid(), true);
+  insert into public.team_members (team_id, user_id, joined, since) values (v_id, auth.uid(), true, (now() at time zone 'America/Sao_Paulo')::date);
   for v_user in select jsonb_array_elements_text(coalesce(p->'invite', '[]')) loop
     perform public.invite_team(v_id, v_user::uuid);
   end loop;
@@ -224,7 +227,7 @@ end $$;
 
 create or replace function public.join_team(p_team uuid) returns void
 language sql security definer set search_path = '' as $$
-  update public.team_members set joined = true where team_id = p_team and user_id = auth.uid();
+  update public.team_members set joined = true, since = coalesce(since, (now() at time zone 'America/Sao_Paulo')::date) where team_id = p_team and user_id = auth.uid();
 $$;
 
 -- A própria pessoa sai ou recusa; quem criou pode remover outra pessoa.

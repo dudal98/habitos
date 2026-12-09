@@ -118,3 +118,22 @@ test('emoji personalizado', () => {
   for (const e of ['🦄', '❤️', '👨‍👩‍👧‍👦', '🇧🇷', '👍🏽', '⚡', '🫡']) assert.ok(L.isEmoji(e), e);
   for (const e of ['', 'oi', '👏oi', '<b>', '🦄🦄', '1', '→', null]) assert.ok(!L.isEmoji(e), String(e));
 });
+test('sequência do grupo', () => {
+  const m = (id, progress, since = '2026-11-01') => ({ id, name: id, joined: true, since, progress });
+  const t = (members, o = {}) => ({ mode: 'each', target: 3, period: 'week', start: '2026-11-01', end: null, members, ...o });
+  const full = { '2026-11-16': 3, '2026-11-24': 3, '2026-12-01': 3 };
+  let s = L.teamStreak(t([m('ana', full), m('eu', full)]), T);
+  assert.deepEqual([s.n, s.best, s.now, s.missing.length], [3, 3, false, 2]);
+  s = L.teamStreak(t([m('ana', { ...full, [T]: 3 }), m('eu', { ...full, [T]: 2 })]), T);
+  assert.deepEqual([s.n, s.missing.map(x => x.id)], [3, ['eu']]);
+  s = L.teamStreak(t([m('ana', full), m('eu', { ...full, '2026-11-24': 1 })]), T);
+  assert.deepEqual([s.n, s.best], [1, 1]);
+  // Quem entrou agora não apaga a sequência.
+  s = L.teamStreak(t([m('ana', { ...full, [T]: 3 }), m('nova', {}, T)]), T);
+  assert.deepEqual([s.n, s.now], [4, true]);
+  s = L.teamStreak(t([m('ana', full), m('eu', full)], { mode: 'sum', target: 6 }), T);
+  assert.deepEqual([s.n, s.left], [3, 6]);
+  assert.equal(L.teamStreak(t([m('ana', full)], { period: 'total' }), T), null);
+  // Grupo encerrado: o último período incompleto quebra.
+  assert.equal(L.teamStreak(t([m('ana', { '2026-11-16': 3 })], { end: '2026-11-28' }), T).n, 0);
+});
