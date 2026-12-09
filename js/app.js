@@ -390,10 +390,10 @@ const whenField = () => `<input class="in" id="mat" type="datetime-local" aria-l
 const moodPart = () => `<section><label for="mv">Em uma escala de 0 a 100, como você se sente?</label><output id="mpct">${num(md.value)}%</output><input id="mv" type="range" min="0" max="100" value="${md.value}"><div class="scale" id="mscale">${moodScale(md.value)}</div></section>
 <section><p>O que está influenciando este sentimento?</p><div class="tagbox"><div class="tags">${FEEL.map(t => `<button data-a="mtag" data-t="${t}" class="${md.tags.includes(t) ? 'on' : ''}" aria-pressed="${md.tags.includes(t)}">${t}</button>`).join('')}</div><button class="more" data-a="mmore" aria-label="Ver mais opções">${ic('right', 22)}</button></div></section>
 <section><p>Quando você se sentiu assim?</p>${whenField()}</section>`;
-const weightPart = () => `<section><div class="wfield"><div class="step"><button data-a="step" data-n="-0.1" aria-label="Diminuir">${ic('down', 20)}</button><input id="mw" type="number" inputmode="decimal" step="any" min="0" value="${esc(md.value)}" aria-label="Peso"><button data-a="step" data-n="0.1" aria-label="Aumentar">${ic('up', 20)}</button></div><b>${md.unit}</b></div><p>em</p>${whenField()}</section>`;
+const weightPart = () => `<section><div class="wfield"><div class="step"><button data-a="step" data-n="-0.1" aria-label="Diminuir">${ic('down', 20)}</button><input id="mw" type="number" inputmode="decimal" step="any" min="0" value="${esc(md.value)}" aria-label="Valor"><button data-a="step" data-n="0.1" aria-label="Aumentar">${ic('up', 20)}</button></div><b>${md.unit}</b></div><p>em</p>${whenField()}</section>`;
 function recordSheet() {
   const e = S.get(md.entryId), at = $('.tags', dlg)?.scrollLeft ?? 0;
-  sheet(`<div class="mood" style="--c:${hex(md.color)}"><h2>${md.id ? 'Registro' : 'Novo registro'} de ${md.type === 'weight' ? 'peso' : 'humor'}</h2>
+  sheet(`<div class="mood" style="--c:${hex(md.color)}"><h2>${md.id ? 'Registro' : 'Novo registro'} de ${md.type !== 'weight' ? 'humor' : W.isMass(md.unit) ? 'peso' : 'medida'}</h2>
 ${md.type === 'weight' ? weightPart() : moodPart()}
 <section>${md.note ? `<textarea class="in" id="mtext" aria-label="Nota do diário" placeholder="Escreva sua nota">${esc(md.text)}</textarea><button class="link" data-a="mnote">Descartar nota</button>` : `<div class="att">${e ? `<span class="b">${ic('note', 20)}<span>${esc(plain(e.html).slice(0, 60))}</span></span><button class="sq" data-a="munlink" aria-label="Tirar nota">${ic('x', 20)}</button>` : `<button class="b" data-a="mattach">Anexar uma nota do diário</button><button class="sq" data-a="mnote" aria-label="Escrever nova nota" title="Escrever nova nota">${ic('pen', 24)}</button>`}</div>`}</section>
 <div class="mfoot"><button class="b" data-a="close">${ic('x', 20)}Cancelar</button><button class="b l" data-a="msave">${ic('save', 20)}Salvar</button>${md.id ? '<button class="b red" data-a="mdel">Apagar registro</button>' : ''}</div></div>`);
@@ -455,16 +455,17 @@ const A = {
     if (!date || !time) return toast('Escolha a data e a hora');
     if (date > today()) return toast('Esse dia ainda não chegou');
     const weight = h.type === 'weight', n = Number(md.value);
-    if (weight && !(n > 0 && n < 2000)) return toast('Digite o peso');
+    if (weight && !(n > 0 && n < 2000)) return toast('Digite o valor');
+    if (weight && W.unit(h) === '%' && n > 100) return toast('A porcentagem vai até 100');
     if (date < h.start) {
       if (!weight) return toast('O hábito começa depois desse dia');
-      S.put({ ...h, start: date }); // peso antigo também conta
+      S.put({ ...h, start: date }); // registro antigo também conta
     }
     const text = md.note ? md.text.trim() : '';
     let entryId = S.get(md.entryId) ? md.entryId : '';
     if (text) { entryId = S.uidNew(); S.put({ id: entryId, kind: 'entry', html: text.split('\n').map(l => `<div>${esc(l) || '<br>'}</div>`).join(''), date, time, habitId: h.id }); }
     S.put({ id: md.id || `log:${h.id}:${S.uidNew()}`, kind: 'log', habitId: h.id, date, time, value: weight ? W.toKg(h, n) : md.value, ...(weight ? {} : { tags: md.tags }), entryId });
-    dlg.close(); toast(weight ? 'Peso registrado' : 'Humor registrado');
+    dlg.close(); toast(weight ? (W.isMass(W.unit(h)) ? 'Peso registrado' : 'Medida registrada') : 'Humor registrado');
   },
   mdel: () => { const id = md.id; ask('Apagar registro?', 'Não dá para desfazer.', 'Apagar', () => S.del([id])); },
   logv: d => setValue(+d.v),
@@ -484,7 +485,8 @@ const A = {
     if (!h.name) return toast('Dê um nome ao hábito');
     if (!(h.target > 0) && !(h.goal === 'neg' && h.target === 0)) return toast('A meta precisa ser maior que zero');
     if (h.type === 'weight') {
-      if (h.wgoalOn && !(Number(h.wgoal) > 0)) return toast('A meta de peso precisa ser maior que zero');
+      if (h.wgoalOn && !(Number(h.wgoal) > 0)) return toast('A meta precisa ser maior que zero');
+      if (h.wgoalOn && W.unit(h) === '%' && Number(h.wgoal) > 100) return toast('A porcentagem vai até 100');
       h.wgoal = h.wgoalOn ? W.toKg(h, Number(h.wgoal)) : null; h.wunit = W.unit(h);
     }
     delete h.wgoalOn;
@@ -671,7 +673,7 @@ document.addEventListener('input', e => {
   else if (el.id === 'mtext') md.text = el.value;
   else if (el.id === 'ed') draft.html = el.innerHTML;
   else if (f === 'quit') { const t = new Date(el.value).getTime(); if (t <= Date.now()) draft.quitAt = t; }
-  else if (f === 'wgoalOn') { draft.wgoalOn = el.checked; draft.wgoal ??= W.convert(80, 'kg', W.unit(draft)); render(); }
+  else if (f === 'wgoalOn') { draft.wgoalOn = el.checked; draft.wgoal ??= W.example(draft); render(); }
   else if (f && draft) {
     if (f === 'wunit' && draft.wgoal) draft.wgoal = W.convert(Number(draft.wgoal), W.unit(draft), el.value);
     draft[f] = el.value;
