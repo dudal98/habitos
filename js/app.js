@@ -424,7 +424,7 @@ const A = {
     if (sel > today()) return toast('Esse dia ainda não chegou');
     if (h.type !== 'count') return logSheet(h);
     if (h.goal === 'pos' && L.isDone(h, l, sel)) return h.target === 1 && v ? S.setLog(h.id, sel, null) : logSheet(h);
-    if (h.target > 12 || ['minutos', 'horas', 'km', 'ml', 'kcal', 'passos'].includes(h.unit)) return logSheet(h);
+    if (h.target > 12 || ['minutos', 'horas', 'km', 'ml', 'litros', 'kcal', 'passos'].includes(h.unit)) return logSheet(h);
     S.setLog(h.id, sel, v + 1);
   },
   todo: d => { const t = S.get(d.id); S.put({ ...t, done: !t.done, doneAt: t.done ? '' : today() }); },

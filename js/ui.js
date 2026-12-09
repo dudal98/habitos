@@ -25,7 +25,7 @@ export const ic = (n, s = 24) => `<svg class="ic" width="${s}" height="${s}" vie
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 export const hex = c => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#9fa8da');
 export const COLORS = ['#7f89c7', '#9fa8da', '#b3bce0', '#a3cdf0', '#61adea', '#4ac9d9', '#98d0c9', '#57b3aa', '#a9d4ab', '#b2d8b4', '#f6df95', '#f7c97f', '#f6ad94', '#f67f55', '#f7a1ab', '#e55384', '#c0acdb', '#a78dcf', '#b9c6c7', '#859aa3'];
-export const UNITS = ['vez', 'minutos', 'horas', 'copos', 'páginas', 'passos', 'km', 'ml', 'kcal', 'porções'];
+export const UNITS = ['vez', 'minutos', 'horas', 'copos', 'páginas', 'passos', 'km', 'ml', 'litros', 'kcal', 'porções'];
 // Faixas de 20 em 20, de 0 a 100: [início, emoji, nome].
 export const MOODS = [[0, '😞', 'Péssimo'], [20, '🙁', 'Ruim'], [40, '😐', 'Razoável'], [60, '🙂', 'Bom'], [80, '😊', 'Ótimo']];
 export const moodOf = v => MOODS[Math.max(0, Math.min(4, Math.floor(v / 20)))];
