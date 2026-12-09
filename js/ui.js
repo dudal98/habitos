@@ -16,6 +16,7 @@ const P = {
   box: '<path d="M4 8v12h16V8M3 4h18v4H3zM10 12h4"/>', ban: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>', smile: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14c1.5 3 5.5 3 7 0M9 9.5v.5M15 9.5v.5"/>',
   scale: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8 10a5 5 0 0 1 8 0M12 11l1.5-3"/>', checkbox: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/>',
   people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.500-6s6.500 2 6.500 6M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2.500.8 3.500 3 3.500 5.500"/>',
+  save: '<path d="M5 4h11l3 3v13H5z"/><path d="M8 4v5h7V4M8 20v-6h8v6"/>', pen: '<path d="M4 6h11M4 11h7M4 16h5M12 19l1-3 6-6 2 2-6 6z"/>',
   like: LIKE, dislike: `<g transform="rotate(180 12 12)">${LIKE}</g>`, redo: '<path d="M18 8a7 7 0 1 0 1 5M19 4v5h-5"/>',
   week: '<rect x="3" y="5" width="18" height="14"/><path d="M9 5v14M15 5v14"/>', month: '<rect x="3" y="5" width="18" height="14"/><path d="M9 5v14M15 5v14M3 12h18"/>',
   year: '<g fill="currentColor" stroke="none">' + [4, 10, 16].flatMap(x => [4, 10, 16].map(y => `<rect x="${x}" y="${y}" width="4" height="4"/>`)).join('') + '</g>',
@@ -25,8 +26,10 @@ export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;'
 export const hex = c => (/^#[0-9a-f]{6}$/i.test(c) ? c : '#9fa8da');
 export const COLORS = ['#7f89c7', '#9fa8da', '#b3bce0', '#a3cdf0', '#61adea', '#4ac9d9', '#98d0c9', '#57b3aa', '#a9d4ab', '#b2d8b4', '#f6df95', '#f7c97f', '#f6ad94', '#f67f55', '#f7a1ab', '#e55384', '#c0acdb', '#a78dcf', '#b9c6c7', '#859aa3'];
 export const UNITS = ['vez', 'minutos', 'horas', 'copos', 'páginas', 'passos', 'km', 'ml', 'kcal', 'porções'];
-export const MOODS = [[0, '😞', 'Péssimo'], [20, '🙁', 'Ruim'], [40, '😐', 'Mais ou menos'], [60, '🙂', 'Bom'], [80, '😊', 'Ótimo'], [100, '🤩', 'Incrível']];
-export const moodOf = v => MOODS.reduce((a, m) => (Math.abs(m[0] - v) < Math.abs(a[0] - v) ? m : a));
+// Faixas de 20 em 20, de 0 a 100: [início, emoji, nome].
+export const MOODS = [[0, '😞', 'Péssimo'], [20, '🙁', 'Ruim'], [40, '😐', 'Razoável'], [60, '🙂', 'Bom'], [80, '😊', 'Ótimo']];
+export const moodOf = v => MOODS[Math.max(0, Math.min(4, Math.floor(v / 20)))];
+export const FEEL = ['Família', 'Amigos', 'Amor', 'Saúde', 'Atividade física', 'Trabalho', 'Estudos', 'Sono', 'Alimentação', 'Dinheiro', 'Lazer', 'Clima'];
 export const num = v => Number(v).toLocaleString('pt-BR', { maximumFractionDigits: 2 });
 export const unitOf = (u, n) => (u === 'vez' ? (n === 1 ? 'vez' : 'vezes') : u);
 

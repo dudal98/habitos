@@ -54,11 +54,18 @@ export const setLog = (habitId, date, value) => {
 export function logsOf(h) {
   if (!idx) {
     idx = {};
-    for (const l of all('log')) (idx[l.habitId] ??= {})[l.date] = Number(l.value);
+    const n = {};
+    // O humor pode ter vários registros no dia: vale a média.
+    for (const l of all('log')) {
+      const m = (idx[l.habitId] ??= {}), k = l.habitId + l.date;
+      n[k] = (n[k] ?? 0) + 1;
+      m[l.date] = n[k] === 1 || get(l.habitId)?.type !== 'mood' ? Number(l.value) : m[l.date] + (Number(l.value) - m[l.date]) / n[k];
+    }
     for (const e of all('entry')) if (get(e.habitId)?.type === 'journal') { const m = (idx[e.habitId] ??= {}); m[e.date] = (m[e.date] ?? 0) + 1; }
   }
   return idx[h.id] ?? {};
 }
+export const moodLogs = hid => all('log').filter(l => l.habitId === hid).sort((a, b) => (b.date + (b.time ?? '')).localeCompare(a.date + (a.time ?? '')));
 export const exportData = () => JSON.stringify({ v: 1, items }, null, 1);
 export function importData(text) {
   const d = JSON.parse(text);

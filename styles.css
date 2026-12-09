@@ -207,9 +207,38 @@ dialog::backdrop{background:#000a}
 .dl p{margin:0;color:var(--mut);text-align:center}
 .dl .step input{flex:1;font-size:26px;min-width:0}
 .dl .step button{width:46px;height:46px}
-.moods{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
-.moods button{background:var(--btn);border-radius:10px;padding:10px 4px;font-size:13px}
-.moods span{display:block;font-size:30px}
+.mood{margin:-18px -16px calc((env(safe-area-inset-bottom) + 18px)*-1)}
+.mood h2{background:var(--c);color:#111;padding:18px 12px;font-weight:700}
+.mood section{display:grid;gap:12px;justify-items:center;padding:16px 0;margin:0 14px;border-bottom:2px solid var(--line);color:var(--mut);text-align:center;grid-template-columns:minmax(0,1fr)}
+.mood output{background:#31343f;color:var(--text);border-radius:8px;padding:9px 34px;font-weight:600}
+.mood input[type=range]{appearance:none;-webkit-appearance:none;width:100%;height:34px;margin:0;border-radius:17px;border:2px solid #3d3d45;background:linear-gradient(90deg,#1c1c1c,var(--c));cursor:pointer}
+.mood input::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;border-radius:50%;background:#ddd}
+.mood input::-moz-range-thumb{width:30px;height:30px;border:0;border-radius:50%;background:#ddd}
+.scale{display:grid;grid-template-columns:repeat(5,1fr);width:100%;margin-top:-6px}
+.scale button{color:#8f8f8f;font-size:14px;min-height:36px;position:relative;letter-spacing:0}
+.scale button+button:before{content:"";position:absolute;left:0;top:11px;height:14px;border-left:2px solid #555}
+.scale .on{color:var(--text);font-weight:700}
+.tagbox{position:relative;min-width:0;width:100%}
+.tags{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 44px 2px 2px}
+.tags button{background:var(--btn);color:var(--text);border-radius:8px;min-height:44px;padding:0 14px;white-space:nowrap;flex:none;font-weight:500;font-size:15px}
+.tags .on{background:var(--c);color:#16161c}
+.more{position:absolute;right:0;top:0;bottom:0;width:56px;display:grid;place-items:center end;color:var(--text);background:linear-gradient(90deg,#0000,var(--card) 55%)}
+.tagbox.end .more{visibility:hidden}
+.mood #mat{width:auto;min-height:56px;color:var(--text)}
+.att{display:flex;gap:8px;width:100%;min-width:0}
+.att .b{color:var(--mut);min-width:0}
+.att .b span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.att .sq{background:var(--btn);width:50px;height:50px;color:var(--text)}
+.mfoot{display:flex;flex-wrap:wrap;gap:10px;background:#000;padding:14px 16px calc(env(safe-area-inset-bottom) + 14px)}
+.mfoot .b{min-width:130px}
+.mfoot .red{flex-basis:100%}
+.b.note{display:grid;gap:2px;justify-items:start;text-align:left;font-weight:400;overflow-wrap:anywhere}
+.b.note small{color:var(--mut);font-size:12px}
+.dist{background:var(--card);border-radius:10px;margin:8px 12px 12px;padding:4px 14px}
+.dist div{display:flex;justify-content:space-between;padding:10px 0;font-size:15px}
+.dist div+div{border-top:2px solid var(--line)}
+.row .t small{display:block;color:var(--mut);font-size:13px}
+.row .em{font-size:28px;flex:none}
 .side{display:none}
 .nav button{display:flex;gap:14px;align-items:center;width:100%;padding:13px 14px;border-radius:10px;text-align:left}
 .nav .on{background:var(--btn)}

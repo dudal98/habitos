@@ -3,7 +3,7 @@ import * as S from './store.js';
 import * as Auth from './auth.js';
 import * as Social from './social.js';
 import * as F from './friends.js';
-import { ic, esc, hex, num, unitOf, moodOf, clean, plain, COLORS, UNITS, MOODS, SUGGEST } from './ui.js';
+import { ic, esc, hex, num, unitOf, moodOf, clean, plain, COLORS, UNITS, MOODS, FEEL, SUGGEST } from './ui.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), dlg = $('#dlg');
@@ -148,6 +148,12 @@ function cellHtml(h, l, d, big, pick) {
   return `<u class="${cls}" ${pick && d <= today() ? `data-a="pick" data-d="${d}"` : ''} ${part ? `style="background:color-mix(in srgb,var(--c) ${Math.round(30 + v * 50)}%,#2b2b2b)"` : ''} title="${dm(d)}">${big ? +d.slice(8) : ''}</u>`;
 }
 const monthGrid = (h, l, date, pick) => `<div class="hw">${DIAS.map(x => `<span>${x}</span>`).join('')}${'<span></span>'.repeat(L.dow(L.monthStart(date)))}${L.range(L.monthStart(date), L.monthEnd(date)).map(d => cellHtml(h, l, d, true, pick)).join('')}</div>`;
+const moodRow = m => `<div class="row" tabindex="0" role="button" data-a="medit" data-id="${esc(m.id)}"><span class="em">${moodOf(m.value)[1]}</span><span class="t">${moodOf(m.value)[2]} · ${num(m.value)}%<small>${dm(m.date)}${m.time ? ', ' + esc(m.time) : ''}${m.tags?.length ? ' · ' + esc(m.tags.join(', ')) : ''}</small></span>${S.get(m.entryId) ? ic('note', 20) : ''}</div>`;
+function moodHistory(h) {
+  const logs = S.moodLogs(h.id), month = logs.filter(m => m.date.slice(0, 7) === hmonth.slice(0, 7));
+  const dist = [...MOODS].reverse().map(([n, e, t]) => { const k = month.filter(m => moodOf(m.value)[0] === n).length; return `<div><span>${e} ${t}</span><span>${k} (${month.length ? Math.round(k / month.length * 100) : 0}%)</span></div>`; }).join('');
+  return `<div class="dist">${dist}</div>${logs.length ? `<div class="sec">${ic('rows', 20)}<span>Últimos registros</span></div><div class="list">${logs.slice(0, 20).map(moodRow).join('')}</div>` : ''}`;
+}
 const pct = r => (r == null ? '–' : Math.round(r * 100) + '%');
 function vHabit(id) {
   const h = S.get(id);
@@ -157,13 +163,13 @@ function vHabit(id) {
   if (h.type === 'quit') stats = [[elapsed(h), 'sem recaída'], [ds.length, 'recaídas'], [pct(L.rate(h, l, h.start, td, td)), 'dias sem recaída']];
   else if (h.type === 'weight') { const a = l[ds[0]], b = l[ds.at(-1)]; stats = [[b == null ? '–' : num(b) + ' kg', 'atual'], [a == null ? '–' : num(a) + ' kg', 'inicial'], [a == null ? '–' : (b > a ? '+' : '') + num(b - a) + ' kg', 'variação']]; }
   else stats = [[L.streak(h, l, td), 'sequência'], [pct(L.rate(h, l, L.addDays(td, -29), td, td)), 'últimos 30 dias'], [pct(L.rate(h, l, h.start, td, td)), 'desde o início']];
-  const show = d => (h.type === 'quit' ? 'Recaída' : h.type === 'mood' ? `${moodOf(l[d])[1]} ${num(l[d])}%` : h.type === 'weight' ? num(l[d]) + ' kg' : `${num(l[d])} ${unitOf(h.unit, l[d])}`);
+  const show = d => (h.type === 'quit' ? 'Recaída' : h.type === 'weight' ? num(l[d]) + ' kg' : `${num(l[d])} ${unitOf(h.unit, l[d])}`);
   return page({
     col: h.color, left: back('#/hoje'), title: `${esc(h.name)}<small>${goalText(h)}</small>`, right: dots('hmenu', `data-id="${esc(id)}"`),
     body: `<div class="stats">${stats.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</div>
 <div style="--c:${hex(h.color)}"><div class="seg">${btn('hm', 'left', 'Mês anterior', '', 'data-n="-1"')}<span>${MESES[+hmonth.slice(5, 7) - 1]} ${hmonth.slice(0, 4)}</span>${btn('hm', 'right', 'Próximo mês', '', 'data-n="1"')}</div>${monthGrid(h, l, hmonth, h.type !== 'quit')}</div>
 ${h.type === 'quit' ? '' : `<p class="hint">Dia escolhido: <b>${sel === td ? 'hoje' : dm(sel)}</b>. Toque em outro dia para mudar.</p>`}
-${hist.length ? `<div class="sec">${ic('rows', 20)}<span>Últimos registros</span></div><div class="list">${hist.map(d => `<div class="row"><span class="t">${dm(d)}</span><span>${show(d)}</span></div>`).join('')}</div>` : ''}`,
+${h.type === 'mood' ? moodHistory(h) : hist.length ? `<div class="sec">${ic('rows', 20)}<span>Últimos registros</span></div><div class="list">${hist.map(d => `<div class="row"><span class="t">${dm(d)}</span><span>${show(d)}</span></div>`).join('')}</div>` : ''}`,
     foot: `<div class="foot"><button class="b l" data-a="${h.type === 'quit' ? 'relapse' : 'log'}" data-id="${esc(id)}">${h.type === 'quit' ? 'Registrar recaída' : h.type === 'journal' ? 'Escrever no diário' : 'Registrar'}</button></div>`,
   });
 }
@@ -354,9 +360,31 @@ function logSheet(h) {
   if (h.type === 'journal') { draftKey = ''; return go(`#/entrada/nova/${h.id}`); }
   const v = S.logsOf(h)[sel], head = `<h2>${esc(h.name)}</h2><p>${sel === today() ? 'Hoje' : dm(sel)}</p>`;
   const rm = v == null ? '' : '<button class="b red" data-a="clearlog">Apagar registro</button>';
-  if (h.type === 'mood') return sheet(`${head}<div class="moods">${MOODS.map(([n, e, t]) => `<button data-a="logv" data-v="${n}"><span>${e}</span>${t}</button>`).join('')}</div>${rm}`, { h });
+  if (h.type === 'mood') return newMood(h);
   const full = h.type === 'count' && h.goal === 'pos' && needed(h) > (v ?? 0) ? `<button class="b" data-a="logv" data-v="${needed(h)}">Completar meta</button>` : '';
   sheet(`${head}<div class="step"><button data-a="step" data-n="-1" aria-label="Diminuir">${ic('minus')}</button><input id="lv" type="number" inputmode="decimal" step="any" min="0" value="${v ?? (h.type === 'weight' ? lastWeight(h) : 0)}" aria-label="Valor"><button data-a="step" data-n="1" aria-label="Aumentar">${ic('plus')}</button></div><p>${h.type === 'weight' ? 'kg' : unitOf(h.unit, 2)}</p>${full}<button class="b l" data-a="logsave">Salvar</button>${rm}`, { h });
+}
+// Registro de humor: o rascunho fica em `md` enquanto o painel está aberto.
+let md = null;
+function newMood(h) {
+  md = { hid: h.id, color: h.color, id: '', value: 50, tags: [], at: `${sel}T${nowHM()}`, entryId: '', note: null, text: '' };
+  moodSheet();
+}
+const moodScale = v => MOODS.map(m => `<button data-a="mset" data-v="${m[0] + 10}" class="${moodOf(v) === m ? 'on' : ''}">${m[2]}</button>`).join('');
+function moodSheet() {
+  const e = S.get(md.entryId), at = $('.tags', dlg)?.scrollLeft ?? 0;
+  sheet(`<div class="mood" style="--c:${hex(md.color)}"><h2>${md.id ? 'Registro de humor' : 'Novo registro de humor'}</h2>
+<section><label for="mv">Em uma escala de 0 a 100, como você se sente?</label><output id="mpct">${num(md.value)}%</output><input id="mv" type="range" min="0" max="100" value="${md.value}"><div class="scale" id="mscale">${moodScale(md.value)}</div></section>
+<section><p>O que está influenciando este sentimento?</p><div class="tagbox"><div class="tags">${FEEL.map(t => `<button data-a="mtag" data-t="${t}" class="${md.tags.includes(t) ? 'on' : ''}" aria-pressed="${md.tags.includes(t)}">${t}</button>`).join('')}</div><button class="more" data-a="mmore" aria-label="Ver mais opções">${ic('right', 22)}</button></div></section>
+<section><label for="mat">Quando você se sentiu assim?</label><input class="in" id="mat" type="datetime-local" max="${today()}T23:59" value="${md.at}"></section>
+<section>${md.note ? `<textarea class="in" id="mtext" aria-label="Nota do diário" placeholder="Escreva sua nota">${esc(md.text)}</textarea><button class="link" data-a="mnote">Descartar nota</button>` : `<div class="att">${e ? `<span class="b">${ic('note', 20)}<span>${esc(plain(e.html).slice(0, 60))}</span></span><button class="sq" data-a="munlink" aria-label="Tirar nota">${ic('x', 20)}</button>` : `<button class="b" data-a="mattach">Anexar uma nota do diário</button><button class="sq" data-a="mnote" aria-label="Escrever nova nota" title="Escrever nova nota">${ic('pen', 24)}</button>`}</div>`}</section>
+<div class="mfoot"><button class="b" data-a="close">${ic('x', 20)}Cancelar</button><button class="b l" data-a="msave">${ic('save', 20)}Salvar</button>${md.id ? '<button class="b red" data-a="mdel">Apagar registro</button>' : ''}</div></div>`);
+  $('.tags', dlg).scrollLeft = at;
+  tagArrow();
+}
+function tagArrow() {
+  const t = $('.tags', dlg);
+  if (t) $('.tagbox', dlg).classList.toggle('end', t.scrollLeft + t.clientWidth >= t.scrollWidth - 4);
 }
 const setValue = v => { const { h, set } = ctx; dlg.close(); set ? set(v) : S.setLog(h.id, sel, v); };
 
@@ -383,6 +411,36 @@ const A = {
   },
   todo: d => { const t = S.get(d.id); S.put({ ...t, done: !t.done, doneAt: t.done ? '' : today() }); },
   log: d => logSheet(S.get(d.id)),
+  mset: d => { md.value = +d.v; $('#mv').value = d.v; $('#mpct').textContent = d.v + '%'; $('#mscale').innerHTML = moodScale(md.value); },
+  mtag: (d, el) => { const on = !md.tags.includes(d.t); md.tags = on ? [...md.tags, d.t] : md.tags.filter(t => t !== d.t); el.classList.toggle('on', on); el.setAttribute('aria-pressed', on); },
+  mmore: () => $('.tags', dlg).scrollBy({ left: 180, behavior: 'smooth' }),
+  mnote: () => { md.note = !md.note; md.text = ''; moodSheet(); if (md.note) $('#mtext').focus(); },
+  munlink: () => { md.entryId = ''; moodSheet(); },
+  mattach: () => {
+    const es = S.all('entry').sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time)).slice(0, 30);
+    sheet(`<h2>Anexar nota do diário</h2>${es.map(e => `<button class="b note" data-a="mlink" data-id="${esc(e.id)}"><small>${dm(e.date)}, ${esc(e.time)}</small><span>${esc(plain(e.html).slice(0, 80))}</span></button>`).join('') || '<p>Você ainda não escreveu no diário.</p>'}<button class="b" data-a="mback">Voltar</button>`);
+  },
+  mlink: d => { md.entryId = d.id; moodSheet(); },
+  mback: () => moodSheet(),
+  medit: d => {
+    const m = S.get(d.id), h = m && S.get(m.habitId);
+    if (!h) return;
+    md = { hid: h.id, color: h.color, id: m.id, value: Number(m.value), tags: m.tags ?? [], at: `${m.date}T${m.time ?? '12:00'}`, entryId: m.entryId ?? '', note: null, text: '' };
+    moodSheet();
+  },
+  msave: () => {
+    const h = S.get(md.hid), [date, time] = md.at.split('T');
+    if (!h) return dlg.close();
+    if (!date || !time) return toast('Escolha a data e a hora');
+    if (date > today()) return toast('Esse dia ainda não chegou');
+    if (date < h.start) return toast('O hábito começa depois desse dia');
+    const text = md.note ? md.text.trim() : '';
+    let entryId = S.get(md.entryId) ? md.entryId : '';
+    if (text) { entryId = S.uidNew(); S.put({ id: entryId, kind: 'entry', html: text.split('\n').map(l => `<div>${esc(l) || '<br>'}</div>`).join(''), date, time, habitId: h.id }); }
+    S.put({ id: md.id || `log:${h.id}:${S.uidNew()}`, kind: 'log', habitId: h.id, date, time, value: md.value, tags: md.tags, entryId });
+    dlg.close(); toast('Humor registrado');
+  },
+  mdel: () => { const id = md.id; ask('Apagar registro?', 'Não dá para desfazer.', 'Apagar', () => S.del([id])); },
   logv: d => setValue(+d.v),
   logsave: () => { const v = $('#lv').valueAsNumber; if (!(v >= 0)) return toast('Digite um número'); setValue(v === 0 && ctx.h.goal !== 'neg' ? null : v); },
   clearlog: () => setValue(null),
@@ -551,7 +609,10 @@ document.addEventListener('keydown', e => {
 });
 document.addEventListener('input', e => {
   const el = e.target, f = el.dataset?.f;
-  if (el.id === 'ed') draft.html = el.innerHTML;
+  if (el.id === 'mv') { md.value = +el.value; $('#mpct').textContent = el.value + '%'; $('#mscale').innerHTML = moodScale(md.value); }
+  else if (el.id === 'mat') md.at = el.value.slice(0, 16);
+  else if (el.id === 'mtext') md.text = el.value;
+  else if (el.id === 'ed') draft.html = el.innerHTML;
   else if (f === 'quit') { const t = new Date(el.value).getTime(); if (t <= Date.now()) draft.quitAt = t; }
   else if (f && draft) {
     draft[f] = el.value;
@@ -565,6 +626,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => { if (e.target.type === 'checkbox' && e.target.closest('#ed')) { e.target.toggleAttribute('checked', e.target.checked); draft.html = $('#ed').innerHTML; } });
 // Colar no diário entra como texto simples.
 document.addEventListener('paste', e => { if (e.target.closest?.('#ed')) { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); } });
+document.addEventListener('scroll', e => { if (e.target.classList?.contains('tags')) tagArrow(); }, true);
 let tx = null;
 document.addEventListener('touchstart', e => { tx = e.target.closest('#strip') ? e.touches[0].clientX : null; }, { passive: true });
 document.addEventListener('touchend', e => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 50) { sel = L.addDays(sel, dx < 0 ? 7 : -7); render(); } });
