@@ -1,0 +1,105 @@
+// Regras puras: datas, metas, sequências e mesclagem. Sem DOM, testável no Node.
+export const pad = n => String(n).padStart(2, '0');
+export const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+// Meio-dia evita erros de horário de verão ao somar dias.
+export const parse = s => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+export const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
+export const dow = s => parse(s).getDay();
+export const weekStart = s => addDays(s, -dow(s));
+export const monthStart = s => s.slice(0, 8) + '01';
+export const monthEnd = s => { const d = parse(s); return ymd(new Date(d.getFullYear(), d.getMonth() + 1, 0, 12)); };
+export const range = (a, b) => { const r = []; for (let d = a; d <= b; d = addDays(d, 1)) r.push(d); return r; };
+
+export const periodOf = h => (h.type === 'count' ? h.period || 'day' : 'day');
+export function bounds(h, date) {
+  const p = periodOf(h);
+  if (p === 'week') return [weekStart(date), addDays(weekStart(date), 6)];
+  if (p === 'month') return [monthStart(date), monthEnd(date)];
+  return [date, date];
+}
+// logs: { [data]: valor }
+export const total = (h, logs, date) => {
+  const [a, b] = bounds(h, date);
+  if (a === b) return logs[a] ?? 0;
+  return range(a, b).reduce((s, d) => s + (logs[d] ?? 0), 0);
+};
+export const isDue = (h, date) =>
+  date >= h.start && (periodOf(h) !== 'day' || h.sched !== 'days' || h.days.includes(dow(date)));
+export function isDone(h, logs, date) {
+  if (h.type === 'mood' || h.type === 'weight') return logs[date] != null;
+  if (h.type === 'quit') return date >= h.start && !logs[date];
+  const t = total(h, logs, date);
+  return h.goal === 'neg' ? t <= h.target : t >= h.target;
+}
+const weeklyCount = h => periodOf(h) === 'day' && h.sched === 'num';
+const daysDone = (h, logs, ws) => range(ws, addDays(ws, 6)).filter(d => d >= h.start && isDone(h, logs, d)).length;
+
+// O período atual ainda incompleto não quebra a sequência.
+export function streak(h, logs, today) {
+  let n = 0, first = true;
+  if (weeklyCount(h)) {
+    for (let w = weekStart(today); addDays(w, 6) >= h.start; w = addDays(w, -7)) {
+      if (daysDone(h, logs, w) >= h.num) n++; else if (!first) break;
+      first = false;
+    }
+    return n;
+  }
+  for (let d = today; ;) {
+    const [a, b] = bounds(h, d);
+    if (b < h.start) break;
+    if (isDue(h, d) || a < b) {
+      if (isDone(h, logs, d)) n++; else if (!first || h.goal === 'neg' || h.type === 'quit') break;
+    }
+    first = false;
+    d = addDays(a, -1);
+  }
+  return n;
+}
+
+// Taxa de 0 a 1 no intervalo, ou null quando não há nada a medir.
+export function rate(h, logs, from, to, today) {
+  const a = from > h.start ? from : h.start, b = to < today ? to : today;
+  if (a > b) return null;
+  if (weeklyCount(h)) {
+    const days = range(a, b), need = days.length * h.num / 7;
+    return Math.min(1, days.filter(d => isDone(h, logs, d)).length / need);
+  }
+  let sum = 0, n = 0;
+  for (let d = a; d <= b;) {
+    const [, e] = bounds(h, d), done = isDone(h, logs, d);
+    const open = e >= today && !done && h.goal !== 'neg' && h.type !== 'quit';
+    if ((periodOf(h) !== 'day' || isDue(h, d)) && !open) {
+      n++;
+      sum += done ? 1 : h.type === 'count' && h.goal === 'pos' ? Math.min(1, total(h, logs, d) / h.target) : 0;
+    }
+    d = addDays(e, 1);
+  }
+  return n ? sum / n : null;
+}
+
+// Intensidade de 0 a 1 do quadradinho, ou null fora do período do hábito.
+export function cell(h, logs, date, today) {
+  if (date > today || date < h.start || !isDue(h, date)) return null;
+  if (h.type !== 'count' && h.type !== 'journal') return isDone(h, logs, date) ? 1 : 0;
+  if (h.goal === 'neg') return isDone(h, logs, date) ? 1 : 0;
+  const days = { day: 1, week: 7, month: 30 }[periodOf(h)];
+  return Math.min(1, (logs[date] ?? 0) / (h.target / days));
+}
+
+// Mescla por registro: vence a edição mais recente; empate é decidido de forma estável.
+export function merge(a, b) {
+  const out = { ...a };
+  for (const [id, r] of Object.entries(b)) {
+    const l = out[id];
+    if (!l || r.updatedAt > l.updatedAt ||
+      (r.updatedAt === l.updatedAt && JSON.stringify(r) > JSON.stringify(l))) out[id] = r;
+  }
+  return out;
+}
+export const validItems = x => Object.fromEntries(Object.entries(x && typeof x === 'object' ? x : {})
+  .filter(([id, r]) => id !== '__proto__' && r && typeof r === 'object' && r.id === id && Number.isFinite(r.updatedAt) &&
+    ['habit', 'todo', 'entry', 'log'].includes(r.kind)));
+export const sameItems = (a, b) => {
+  const k = Object.keys(a);
+  return k.length === Object.keys(b).length && k.every(i => b[i] && b[i].updatedAt === a[i].updatedAt && JSON.stringify(a[i]) === JSON.stringify(b[i]));
+};

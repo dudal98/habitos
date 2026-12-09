@@ -1,0 +1,476 @@
+import * as L from './logic.js';
+import * as S from './store.js';
+import { ic, esc, hex, num, unitOf, moodOf, clean, plain, COLORS, UNITS, MOODS, SUGGEST } from './ui.js';
+
+const $ = (s, r = document) => r.querySelector(s);
+const app = $('#app'), dlg = $('#dlg');
+const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
+const today = () => L.ymd(new Date());
+const nowHM = () => { const d = new Date(); return `${L.pad(d.getHours())}:${L.pad(d.getMinutes())}`; };
+const dm = s => { const d = L.parse(s); return `${d.getDate()} ${MESES[d.getMonth()]}`; };
+const go = h => { if (location.hash === h) render(); else location.hash = h; };
+const local = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+const route = () => (location.hash.replace(/^#\//, '') || 'hoje').split('/');
+
+let sel = today(), lastDay = sel, calDate = sel, rep = { mode: 'year', date: sel }, hmonth = sel;
+let jf = { q: '', label: '', kind: '' }, draft = null, draftKey = '', find = '';
+let collapsed = local('habitos.fechados', {});
+const habits = () => S.all('habit').filter(h => !h.archived).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+const toast = m => { const t = $('#toast'); t.textContent = m; t.className = 'on'; clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = ''), 2600); };
+
+/* ---------- Peças ---------- */
+const btn = (a, icon, label, cls = 'sq', data = '') => `<button class="${cls}" data-a="${a}" ${data} aria-label="${label}" title="${label}">${ic(icon)}</button>`;
+const back = to => btn('go', 'left', 'Voltar', 'sq', `data-to="${to}"`);
+const burger = `<button class="sq burger" data-a="menu" aria-label="Menu">${ic('menu')}</button>`;
+const dots = (a, data = '') => `<button class="round" data-a="${a}" ${data} aria-label="Mais opções"><i>${ic('dots', 20)}</i></button>`;
+const NAV = [['hoje', 'list', 'Hoje'], ['calendario', 'cal', 'Calendário'], ['diario', 'book', 'Diário'], ['relatorios', 'chart', 'Relatórios'], ['cronometro', 'timer', 'Cronômetro'], ['arquivados', 'box', 'Arquivados'], ['config', 'gear', 'Configurações']];
+const syncText = () => (!S.syncCfg() ? 'Só neste aparelho' : S.status.msg || 'Sincronização ligada');
+const nav = () => `<nav class="nav">${NAV.map(([r, i, t]) => `<button data-a="go" data-to="#/${r}" class="${route()[0] === r ? 'on' : ''}">${ic(i)}<span>${t}${r === 'config' ? `<small class="sync">${esc(syncText())}</small>` : ''}</span></button>`).join('')}</nav>`;
+const page = ({ left = burger, title, right = '', extra = '', body, foot = '', cls = '', col }) =>
+  `<aside class="side"><h2>Hábitos</h2>${nav()}</aside><div class="screen"><header ${col ? `class="col" style="--c:${hex(col)}"` : ''}><div class="bar"><div>${left}</div><h1>${title}</h1><div>${right}</div></div>${extra}</header><main class="${cls}"><div class="wrap">${body}</div></main>${foot}</div>`;
+const opts = (list, v) => list.map(([k, t]) => `<option value="${esc(k)}" ${String(k) === String(v) ? 'selected' : ''}>${esc(t)}</option>`).join('');
+const swatches = v => `<div class="f">Cor<div class="sw">${COLORS.map(c => `<button style="--c:${c}" class="${c === v ? 'on' : ''}" data-a="color" data-v="${c}" aria-label="Cor ${c}" aria-pressed="${c === v}"></button>`).join('')}</div></div>`;
+const footer = (to, action, id) => `<div class="foot"><button class="b" data-a="go" data-to="${to}">${ic('left', 18)} Voltar</button><button class="b l" data-a="${action}" data-id="${esc(id)}">Salvar ${ic('check', 18)}</button></div>`;
+function goalText(h) {
+  if (h.type === 'quit') return 'Parar';
+  if (h.type === 'mood' || h.type === 'weight') return 'Todo dia';
+  const when = { day: 'por dia', week: 'por semana', month: 'por mês' }[h.period];
+  return `${h.goal === 'neg' ? 'até ' : ''}${num(h.target)} ${unitOf(h.unit, h.target)} ${h.sched === 'num' && h.period === 'day' ? `· ${h.num}× por semana` : when}`;
+}
+function elapsed(h) {
+  const m = Math.max(0, Math.floor((Date.now() - (h.quitAt ?? Date.now())) / 60000)), d = Math.floor(m / 1440), hh = Math.floor(m % 1440 / 60);
+  return d ? `${num(d)} d ${hh} h` : `${hh} h ${m % 60} min`;
+}
+function valueText(h, date) {
+  const l = S.logsOf(h);
+  if (h.type === 'quit') return elapsed(h);
+  if (h.type === 'mood') return l[date] == null ? 'Como você está?' : `${num(l[date])}% (${moodOf(l[date])[2]})`;
+  if (h.type === 'weight') return l[date] == null ? 'Registrar' : `${num(l[date])} kg`;
+  return `${num(L.total(h, l, date))} / ${num(h.target)} ${unitOf(h.unit, h.target)}`;
+}
+
+/* ---------- Hoje ---------- */
+const RG = c => `<rect x="2" y="2" width="40" height="40" rx="9" fill="none" stroke="${c}" stroke-width="3.5" pathLength="100" stroke-dasharray="19 6" stroke-dashoffset="-3"/>`;
+const ROW_ICON = { quit: 'ban', mood: 'smile', weight: 'scale', journal: 'note', count: 'plus' };
+function habitRow(h) {
+  const l = S.logsOf(h), done = L.isDone(h, l, sel), id = esc(h.id), name = esc(h.name);
+  const counted = h.type === 'count' || h.type === 'journal';
+  const p = counted ? Math.min(100, L.total(h, l, sel) / (h.target || 1) * 100) : done ? 100 : 0;
+  const solid = done && h.goal !== 'neg' && h.type !== 'quit', over = h.goal === 'neg' && !done;
+  const st = L.streak(h, l, today()), hot = st && L.isDone(h, l, today());
+  const tick = solid ? `<button class="tick full" data-a="tick" data-id="${id}" aria-label="Concluído: ${name}">${ic('check', 26)}</button>`
+    : `<button class="tick" style="--q:${p}" data-a="tick" data-id="${id}" aria-label="Registrar ${name}"><svg class="rg" viewBox="0 0 44 44">${RG('#4a4a4a')}</svg><svg class="rg pg" viewBox="0 0 44 44">${RG(over ? '#f08a8a' : hex(h.color))}</svg>${ic(ROW_ICON[h.type], 22)}</button>`;
+  return `<div class="row hab ${solid ? 'done' : ''}" style="--c:${hex(h.color)};--p:${p}" tabindex="0" role="link" data-a="go" data-to="#/habito/${id}"><span class="pill">${name}</span>${h.type === 'quit' ? '' : `<span class="badge ${hot ? 'hot' : ''}" title="Sequência">${st}${ic('fire', 17)}</span>`}<span class="v ${over ? 'late' : ''}">${valueText(h, sel)}</span>${tick}</div>`;
+}
+const PRI = ['', '#9fa8da', '#f7c97f', '#f08a8a'];
+function todoRow(t) {
+  const late = !t.done && t.date < today(), id = esc(t.id);
+  const when = t.date !== sel ? dm(t.date) : esc(t.time) || (sel === today() ? 'Hoje' : dm(t.date));
+  return `<div class="row todo ${t.done ? 'done' : ''}" style="--c:${hex(t.color)}" tabindex="0" role="link" data-a="go" data-to="#/tarefa/${id}"><span class="ti">${ic('list', 19)}</span><span class="t">${esc(t.title)}</span><span class="meta"><span class="${late ? 'late' : ''}">${when}</span><div>${t.note ? ic('note', 15) : ''}${PRI[t.priority] ? `<span style="color:${PRI[t.priority]}">${ic('flag', 15)}</span>` : ''}</div></span><button class="tick ${t.done ? 'full' : ''}" data-a="todo" data-id="${id}" aria-pressed="${!!t.done}" aria-label="Concluir ${esc(t.title)}">${ic('check', 24)}</button></div>`;
+}
+const section = (key, icon, title, rows, left, total) => !total ? '' :
+  `<button class="sec" data-a="fold" data-k="${key}" aria-expanded="${!collapsed[key]}">${ic(icon, 20)}<span>${title}</span><em>${left}</em><i class="ring" style="--p:${(total - left) / total * 100}"><b>${ic(collapsed[key] ? 'right' : 'down', 18)}</b></i></button>${collapsed[key] ? '' : `<div class="list">${rows}</div>`}`;
+function vToday() {
+  const td = today(), ws = L.weekStart(sel);
+  const todos = S.all('todo').filter(t => (t.done ? (t.doneAt || t.date) === sel : t.date === sel || (sel === td && t.date < td)))
+    .sort((a, b) => !!a.done - !!b.done || (a.date + (a.time || '99')).localeCompare(b.date + (b.time || '99')));
+  const due = habits().filter(h => L.isDue(h, sel));
+  const groups = [['day', 'Hábitos diários', h => h.type !== 'quit' && L.periodOf(h) === 'day'], ['week', 'Hábitos semanais', h => L.periodOf(h) === 'week'], ['month', 'Hábitos mensais', h => L.periodOf(h) === 'month'], ['quit', 'Parando', h => h.type === 'quit']];
+  const body = section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
+    groups.map(([k, t, f]) => { const g = due.filter(f); return section(k, k === 'quit' ? 'ban' : 'rows', t, g.map(habitRow).join(''), g.filter(h => !L.isDone(h, S.logsOf(h), sel)).length, g.length); }).join('');
+  return page({
+    left: burger + btn('go', 'chart', 'Relatórios', 'sq bare', 'data-to="#/relatorios"'),
+    title: `<button data-a="totoday" title="Voltar para hoje">${sel === td ? 'Hoje' : dm(sel)}</button>`,
+    right: btn('week', 'left', 'Semana anterior', 'sq bare hov', 'data-n="-7"') + btn('week', 'right', 'Próxima semana', 'sq bare hov', 'data-n="7"') + btn('go', 'timer', 'Cronômetro', 'sq bare', 'data-to="#/cronometro"'),
+    extra: `<div class="strip" id="strip">${L.range(ws, L.addDays(ws, 6)).map(d => `<button data-a="day" data-d="${d}" class="${d === td ? 'today' : ''} ${d === sel ? 'on' : ''}" aria-label="${dm(d)}" aria-pressed="${d === sel}"><small>${DIAS[L.dow(d)]}</small>${+d.slice(8)}</button>`).join('')}</div>`,
+    cls: 'fab-room', body: body || '<div class="empty"><b>Nenhuma tarefa ou hábito</b>Toque no botão + para adicionar</div>',
+    foot: `<button class="fab" data-a="add" aria-label="Adicionar">${ic('plus', 30)}</button>`,
+  });
+}
+
+/* ---------- Novo / editar hábito ---------- */
+function vNew() {
+  const q = find.toLowerCase();
+  const groups = SUGGEST.map((g, gi) => {
+    const rows = Object.entries(g.rows).map(([t, list], ri) => [t, list.map((s, i) => [s, i]).filter(([s]) => s.name.toLowerCase().includes(q)), ri]).filter(r => r[1].length);
+    if (!rows.length) return '';
+    return `<section class="grp"><button class="gh" data-a="custom" data-t="${g.type}"><span>${ic(g.icon)}${g.title}</span><span>${g.text}</span></button>${rows.map(([t, list, ri]) => `<div class="chips">${t ? `<span>${t}:</span>` : ''}${list.map(([s, i]) => `<button class="chip" style="--c:${s.color}" data-a="suggest" data-g="${gi}" data-r="${ri}" data-i="${i}">${s.name}</button>`).join('')}</div>`).join('')}</section>`;
+  }).join('');
+  return page({
+    left: back('#/hoje'), title: 'Novo hábito<small>Sugestões…</small>',
+    body: `<div class="pad"><input class="in wide" type="search" id="find" placeholder="Buscar hábitos" aria-label="Buscar hábitos" value="${esc(find)}"></div>${groups}`,
+    foot: `<div class="foot"><button class="b l" data-a="custom" data-t="count">Hábito personalizado ${ic('right', 18)}</button></div>`,
+  });
+}
+const newHabit = (type, s = {}) => ({ name: '', color: '#9fa8da', type, goal: 'pos', target: 1, unit: 'vez', period: 'day', sched: 'every', days: [1, 2, 3, 4, 5], num: 3, start: today(), time: '', dur: 30, quitAt: Date.now(), ...s });
+const stepper = (f, v, min = 0) => `<div class="step"><button data-a="step" data-n="-1" aria-label="Diminuir">${ic('down', 20)}</button><input type="number" inputmode="decimal" step="any" min="${min}" data-f="${f}" value="${esc(v)}" aria-label="Quantidade"><button data-a="step" data-n="1" aria-label="Aumentar">${ic('up', 20)}</button></div>`;
+const dtLocal = ms => { const d = new Date(ms); return `${L.ymd(d)}T${L.pad(d.getHours())}:${L.pad(d.getMinutes())}`; };
+const SCHED = [['every', 'Todos os dias da semana'], ['days', 'Dias específicos da semana'], ['num', 'Quantidade de dias por semana']];
+function vForm(id) {
+  const key = 'h' + (id ?? '');
+  if (draftKey !== key) {
+    const h = id ? S.get(id) : newHabit('count');
+    if (!h) return null;
+    draft = { ...h }; draftKey = key;
+  }
+  const d = draft, isCount = d.type === 'count', to = id ? `#/habito/${esc(id)}` : '#/novo';
+  let body = `<label class="f">Nome<input class="in" data-f="name" maxlength="60" value="${esc(d.name)}" placeholder="Ex.: Ler"></label>${swatches(d.color)}
+<label class="f">Tipo<select class="in" data-f="type" data-r ${id ? 'disabled' : ''}>${opts(SUGGEST.map(g => [g.type, g.title]), d.type)}</select></label>`;
+  if (isCount) body += `<label class="f">Tipo de meta<select class="in" data-f="goal" data-r>${opts([['pos', '👍 Positiva'], ['neg', '👎 Negativa']], d.goal)}</select></label>
+<div class="mid">${d.goal === 'neg' ? 'No máximo' : 'Pelo menos'}<div>${stepper('target', d.target)}<select class="in" data-f="unit" aria-label="Unidade">${opts(UNITS.map(u => [u, unitOf(u, 2)]), d.unit)}</select></div>por<div><select class="in" data-f="period" data-r aria-label="Período">${opts([['day', 'Dia'], ['week', 'Semana'], ['month', 'Mês']], d.period)}</select></div></div>`;
+  if (d.type === 'journal') body += `<div class="mid">Pelo menos<div>${stepper('target', d.target)}</div>vezes por dia</div>`;
+  if ((isCount && d.period === 'day') || d.type === 'journal') body += `<div class="freq">${SCHED.map(([k, t]) => `<label class="radio"><input type="radio" name="sched" data-f="sched" data-r value="${k}" ${d.sched === k ? 'checked' : ''}>${t}</label>`).join('')}
+${d.sched === 'days' ? `<div class="days">${DIAS.map((x, i) => `<button class="${d.days.includes(i) ? 'on' : ''}" aria-pressed="${d.days.includes(i)}" data-a="dow" data-i="${i}">${x}</button>`).join('')}</div>` : ''}${d.sched === 'num' ? `<div class="mid">${stepper('num', d.num, 1)}</div>` : ''}</div>`;
+  if (d.type === 'quit') body += `<label class="f">Parei em<input class="in" type="datetime-local" data-f="quit" value="${dtLocal(d.quitAt)}" style="width:230px"></label>`;
+  else body += `<label class="f">Começa em<input class="in" type="date" data-f="start" value="${esc(d.start)}"></label><label class="f">Horário no calendário<input class="in" type="time" data-f="time" value="${esc(d.time)}"></label><label class="f">Duração (minutos)<input class="in" type="number" min="5" data-f="dur" value="${esc(d.dur)}"></label>`;
+  return page({ col: d.color, left: back(to), title: `<small>${id ? 'Editar hábito' : 'Novo hábito'}</small><span id="hname">${esc(d.name) || 'Personalizado'}</span>`, body, foot: footer(to, 'savehabit', id ?? '') });
+}
+
+/* ---------- Detalhe do hábito ---------- */
+function cellHtml(h, l, d, big, pick) {
+  const v = L.cell(h, l, d, today()), part = v > 0 && v < 1;
+  const cls = [v == null ? '' : v > 0 ? 'hit' : 'miss', pick && d === sel ? 'sel' : ''].join(' ');
+  return `<u class="${cls}" ${pick && d <= today() ? `data-a="pick" data-d="${d}"` : ''} ${part ? `style="background:color-mix(in srgb,var(--c) ${Math.round(30 + v * 50)}%,#2b2b2b)"` : ''} title="${dm(d)}">${big ? +d.slice(8) : ''}</u>`;
+}
+const monthGrid = (h, l, date, pick) => `<div class="hw">${DIAS.map(x => `<span>${x}</span>`).join('')}${'<span></span>'.repeat(L.dow(L.monthStart(date)))}${L.range(L.monthStart(date), L.monthEnd(date)).map(d => cellHtml(h, l, d, true, pick)).join('')}</div>`;
+const pct = r => (r == null ? '–' : Math.round(r * 100) + '%');
+function vHabit(id) {
+  const h = S.get(id);
+  if (!h) return null;
+  const l = S.logsOf(h), td = today(), ds = Object.keys(l).sort(), hist = ds.slice(-12).reverse();
+  let stats;
+  if (h.type === 'quit') stats = [[elapsed(h), 'sem recaída'], [ds.length, 'recaídas'], [pct(L.rate(h, l, h.start, td, td)), 'dias sem recaída']];
+  else if (h.type === 'weight') { const a = l[ds[0]], b = l[ds.at(-1)]; stats = [[b == null ? '–' : num(b) + ' kg', 'atual'], [a == null ? '–' : num(a) + ' kg', 'inicial'], [a == null ? '–' : (b > a ? '+' : '') + num(b - a) + ' kg', 'variação']]; }
+  else stats = [[L.streak(h, l, td), 'sequência'], [pct(L.rate(h, l, L.addDays(td, -29), td, td)), 'últimos 30 dias'], [pct(L.rate(h, l, h.start, td, td)), 'desde o início']];
+  const show = d => (h.type === 'quit' ? 'Recaída' : h.type === 'mood' ? `${moodOf(l[d])[1]} ${num(l[d])}%` : h.type === 'weight' ? num(l[d]) + ' kg' : `${num(l[d])} ${unitOf(h.unit, l[d])}`);
+  return page({
+    col: h.color, left: back('#/hoje'), title: `${esc(h.name)}<small>${goalText(h)}</small>`, right: dots('hmenu', `data-id="${esc(id)}"`),
+    body: `<div class="stats">${stats.map(([a, b]) => `<div><b>${a}</b>${b}</div>`).join('')}</div>
+<div style="--c:${hex(h.color)}"><div class="seg">${btn('hm', 'left', 'Mês anterior', '', 'data-n="-1"')}<span>${MESES[+hmonth.slice(5, 7) - 1]} ${hmonth.slice(0, 4)}</span>${btn('hm', 'right', 'Próximo mês', '', 'data-n="1"')}</div>${monthGrid(h, l, hmonth, h.type !== 'quit')}</div>
+${h.type === 'quit' ? '' : `<p class="hint">Dia escolhido: <b>${sel === td ? 'hoje' : dm(sel)}</b>. Toque em outro dia para mudar.</p>`}
+${hist.length ? `<div class="sec">${ic('rows', 20)}<span>Últimos registros</span></div><div class="list">${hist.map(d => `<div class="row"><span class="t">${dm(d)}</span><span>${show(d)}</span></div>`).join('')}</div>` : ''}`,
+    foot: `<div class="foot"><button class="b l" data-a="${h.type === 'quit' ? 'relapse' : 'log'}" data-id="${esc(id)}">${h.type === 'quit' ? 'Registrar recaída' : h.type === 'journal' ? 'Escrever no diário' : 'Registrar'}</button></div>`,
+  });
+}
+
+/* ---------- Tarefa ---------- */
+function vTodo(id) {
+  const isNew = id === 'nova';
+  if (draftKey !== 't' + id) {
+    const t = isNew ? { title: '', date: sel, time: '', priority: 0, color: '#9fa8da', note: '' } : S.get(id);
+    if (!t) return null;
+    draft = { ...t }; draftKey = 't' + id;
+  }
+  const d = draft;
+  return page({
+    col: d.color, left: back('#/hoje'), title: isNew ? 'Nova tarefa' : 'Editar tarefa', right: isNew ? '' : dots('tmenu', `data-id="${esc(id)}"`),
+    body: `<label class="f">Tarefa<input class="in wide" data-f="title" maxlength="140" value="${esc(d.title)}" placeholder="O que precisa fazer?"></label>
+<label class="f">Data<input class="in" type="date" data-f="date" value="${esc(d.date)}"></label><label class="f">Horário<input class="in" type="time" data-f="time" value="${esc(d.time)}"></label>
+<label class="f">Prioridade<select class="in" data-f="priority">${opts([[0, 'Nenhuma'], [1, 'Baixa'], [2, 'Média'], [3, 'Alta']], d.priority)}</select></label>${swatches(d.color)}
+<label class="f">Nota<textarea class="in" data-f="note">${esc(d.note)}</textarea></label>`,
+    foot: footer('#/hoje', 'savetodo', id),
+  });
+}
+
+/* ---------- Diário ---------- */
+const labels = () => habits().map(h => [h.id, h.name]);
+function entryCards() {
+  const q = jf.q.toLowerCase();
+  const es = S.all('entry').filter(e => (!jf.label || e.habitId === jf.label) && (!jf.kind || (jf.kind === 'with') === !!S.get(e.habitId)) && (!q || plain(e.html).toLowerCase().includes(q)))
+    .sort((a, b) => (b.date + b.time).localeCompare(a.date + a.time));
+  return es.map(e => {
+    const h = S.get(e.habitId), id = esc(e.id);
+    return `<article class="card" tabindex="0" data-a="go" data-to="#/entrada/${id}"><div class="txt">${clean(e.html)}</div><div class="cf"><span>${dm(e.date)}, ${esc(e.time)}</span>${h ? `<span class="lab" style="--c:${hex(h.color)}"><span>${esc(h.name)}</span>${h.type === 'quit' || (h.type !== 'count' && h.type !== 'journal' && S.logsOf(h)[e.date] == null) ? '' : `<span>${valueText(h, e.date)}</span>`}</span>` : ''}<button data-a="emenu" data-id="${id}" aria-label="Opções da entrada">${ic('dots', 18)}</button></div></article>`;
+  }).join('') || '<div class="empty"><b>Nenhuma entrada</b>Toque no botão + para escrever</div>';
+}
+const vJournal = () => page({
+  title: 'Diário', cls: 'fab-room', body: `<div id="entries">${entryCards()}</div>`,
+  extra: `<div class="tools"><input class="in" type="search" id="jq" placeholder="Buscar" aria-label="Buscar no diário" value="${esc(jf.q)}"><select class="in" data-j="label" aria-label="Filtrar por hábito">${opts([['', 'Hábitos'], ...labels()], jf.label)}</select><select class="in" data-j="kind" aria-label="Filtrar entradas">${opts([['', 'Todas'], ['with', 'Com hábito'], ['no', 'Sem hábito']], jf.kind)}</select></div>`,
+  foot: `<button class="fab" data-a="go" data-to="#/entrada/nova" aria-label="Nova entrada">${ic('plus', 30)}</button>`,
+});
+const FORMATS = [['bold', '<b>N</b>', 'Negrito'], ['italic', '<i>I</i>', 'Itálico'], ['underline', '<u>S</u>', 'Sublinhado'], ['strikeThrough', '<s>R</s>', 'Riscado'], ['insertUnorderedList', ic('bullets', 20), 'Lista'], ['check', ic('checkbox', 20), 'Caixa de seleção'],
+  ...[['#f2f2f2', 'branco'], ['#ef4a68', 'vermelho'], ['#4a9bf0', 'azul'], ['#b36be0', 'roxo'], ['#f7c97f', 'amarelo'], ['#7fcf8f', 'verde']].map(([c, n]) => ['foreColor', `<span style="color:${c};font-weight:700">A</span>`, 'Texto ' + n, c])];
+function vEntry(id, hid) {
+  const key = 'e' + id + (hid ?? ''), isNew = id === 'nova';
+  if (draftKey !== key) {
+    const e = isNew ? { html: '', date: sel > today() ? today() : sel, time: nowHM(), habitId: hid ?? '' } : S.get(id);
+    if (!e) return null;
+    draft = { ...e }; draftKey = key;
+  }
+  return page({
+    left: back('#/diario'), title: isNew ? 'Nova entrada' : 'Entrada', right: isNew ? '' : dots('emenu', `data-id="${esc(id)}"`),
+    body: `<div class="tb" role="toolbar" aria-label="Formatação">${FORMATS.map(([c, t, n, v]) => `<button data-fmt="${c}" data-v="${v ?? ''}" aria-label="${n}" title="${n}">${t}</button>`).join('')}</div><div class="ed" id="ed" contenteditable="true" role="textbox" aria-multiline="true" aria-label="Texto da entrada">${clean(draft.html)}</div>
+<label class="f">Hábito<select class="in" data-f="habitId">${opts([['', 'Nenhum'], ...labels()], draft.habitId)}</select></label><label class="f">Data<input class="in" type="date" data-f="date" value="${esc(draft.date)}"></label><label class="f">Hora<input class="in" type="time" data-f="time" value="${esc(draft.time)}"></label>`,
+    foot: footer('#/diario', 'saveentry', id),
+  });
+}
+
+/* ---------- Calendário ---------- */
+const mins = t => { const [h, m] = t.split(':').map(Number); return h * 60 + m; };
+// Eventos que se cruzam dividem a largura da coluna.
+function layout(list) {
+  let cl = [], end = -1;
+  const flush = () => {
+    const lanes = [];
+    for (const e of cl) { let k = lanes.findIndex(x => x <= e.a); if (k < 0) k = lanes.length; lanes[k] = e.a + e.len; e.k = k; }
+    for (const e of cl) e.w = 1 / lanes.length;
+    cl = [];
+  };
+  for (const e of list) { if (e.a >= end) { flush(); end = -1; } cl.push(e); end = Math.max(end, e.a + e.len); }
+  flush();
+  return list;
+}
+function vCal() {
+  const ws = L.weekStart(calDate), td = today(), week = L.range(ws, L.addDays(ws, 6)), hasToday = week.includes(td);
+  const X = f => `calc(52px + (100% - 52px)*${f})`, W = f => `calc((100% - 52px)*${f} - 2px)`;
+  const ev = week.map((d, i) => layout([
+    ...habits().filter(h => h.time && h.type !== 'quit' && L.isDue(h, d)).map(h => ({ t: h.name, c: h.color, a: mins(h.time), len: Math.max(20, h.dur || 30), to: '#/habito/' + h.id })),
+    ...S.all('todo').filter(t => t.date === d && t.time).map(t => ({ t: (t.done ? '✓ ' : '') + t.title, c: t.color, a: mins(t.time), len: 30, to: '#/tarefa/' + t.id })),
+  ].sort((x, y) => x.a - y.a)).map(e => `<button class="ev" data-a="go" data-to="${esc(e.to)}" style="--c:${hex(e.c)};top:${e.a}px;height:${Math.min(e.len, 1440 - e.a) - 2}px;left:${X((i + e.k * e.w) / 7)};width:${W(e.w / 7)}"><b>${esc(e.t)}</b>${e.len >= 45 && e.w === 1 ? `<span>${L.pad(Math.floor(e.a / 60))}:${L.pad(e.a % 60)}</span>` : ''}</button>`).join('')).join('');
+  return page({
+    title: 'Calendário', right: btn('add', 'plus', 'Adicionar', 'sq bare'),
+    extra: `<div class="seg"><span>${MESES[+ws.slice(5, 7) - 1]} ${ws.slice(0, 4)}</span>${btn('cal', 'left', 'Semana anterior', '', 'data-n="-7"')}<button data-a="cal" data-n="0" class="${hasToday ? 'on' : ''}">Hoje</button>${btn('cal', 'right', 'Próxima semana', '', 'data-n="7"')}</div><div class="ch"><span></span>${week.map(d => `<button data-a="calday" data-d="${d}" class="${d === td ? 'on' : ''}">${DIAS[L.dow(d)]}<b>${+d.slice(8)}</b></button>`).join('')}</div>`,
+    body: `${ev ? '' : '<p class="hint">Defina um horário em um hábito ou tarefa para vê-lo aqui.</p>'}<div class="grid">${[...Array(24).keys()].map(h => `<div class="hr" style="top:${h * 60}px"><span>${L.pad(h)}:00</span></div>`).join('')}${week.map((_, i) => `<div class="vl" style="left:${X(i / 7)}"></div>`).join('')}${ev}${hasToday ? `<div class="nowl" style="top:${mins(nowHM())}px;left:${X(L.dow(td) / 7)};width:${W(1 / 7)}"></div>` : ''}</div>`,
+  });
+}
+
+/* ---------- Relatórios ---------- */
+function vRep() {
+  const { mode, date } = rep, y = date.slice(0, 4), td = today();
+  const [a, b] = mode === 'week' ? [L.weekStart(date), L.addDays(L.weekStart(date), 6)] : mode === 'month' ? [L.monthStart(date), L.monthEnd(date)] : [y + '-01-01', y + '-12-31'];
+  const lab = mode === 'week' ? `${dm(a)} – ${dm(b)}` : mode === 'month' ? `${MESES[+a.slice(5, 7) - 1]} ${y}` : y;
+  const days = L.range(a, b);
+  const rows = habits().map(h => {
+    const l = S.logsOf(h), r = L.rate(h, l, a, b, td);
+    const g = mode === 'week' ? `<div class="hw">${days.map(d => cellHtml(h, l, d, true)).join('')}</div>` : mode === 'month' ? monthGrid(h, l, date) : `<div class="hm">${'<u class="gap"></u>'.repeat(L.dow(a))}${days.map(d => cellHtml(h, l, d)).join('')}</div>`;
+    return [r ?? -1, `<div class="rep" style="--c:${hex(h.color)}" tabindex="0" role="link" data-a="go" data-to="#/habito/${esc(h.id)}"><div><i>${ic('check', 13)}</i><span>${esc(h.name)} – ${goalText(h)}</span><em>${pct(r)}</em></div>${g}</div>`];
+  }).sort((x, z) => z[0] - x[0]).map(x => x[1]).join('');
+  return page({
+    left: btn('go', 'x', 'Fechar', 'sq bare', 'data-to="#/hoje"'), title: 'Relatórios',
+    extra: `<div class="seg w">${[['week', 'Semana'], ['month', 'Mês'], ['year', 'Ano']].map(([k, t]) => `<button data-a="rmode" data-m="${k}" class="${mode === k ? 'on' : ''}" aria-pressed="${mode === k}">${ic(k, 20)}${t}</button>`).join('')}</div><div class="seg"><span>${lab}</span>${btn('rnav', 'left', 'Anterior', '', 'data-n="-1"')}<button data-a="rnav" data-n="0" class="${td >= a && td <= b ? 'on' : ''}">Hoje</button>${btn('rnav', 'right', 'Próximo', '', 'data-n="1"')}</div>`,
+    body: rows || '<div class="empty"><b>Nenhum hábito ainda</b>Crie um hábito para ver o relatório</div>',
+  });
+}
+
+/* ---------- Cronômetro ---------- */
+let tm = local('habitos.timer', { start: 0, acc: 0, habit: '' });
+const saveTm = () => save('habitos.timer', tm);
+const elapsedMs = () => tm.acc + (tm.start ? Date.now() - tm.start : 0);
+const clock = () => { const s = Math.floor(elapsedMs() / 1000), h = Math.floor(s / 3600); return (h ? h + ':' : '') + L.pad(Math.floor(s / 60) % 60) + ':' + L.pad(s % 60); };
+const timed = () => habits().filter(h => h.type === 'count' && ['minutos', 'horas'].includes(h.unit));
+const vTimer = () => page({
+  title: 'Cronômetro', body: `<div class="clock" id="clock">${clock()}</div><label class="f">Hábito<select class="in" data-t="habit">${opts([['', 'Nenhum'], ...timed().map(h => [h.id, h.name])], tm.habit)}</select></label><p class="hint">Aparecem aqui os hábitos medidos em minutos ou horas. Ao salvar, o tempo é somado ao dia de hoje.</p>`,
+  foot: `<div class="foot"><button class="b" data-a="treset">Zerar</button>${tm.habit ? '<button class="b" data-a="tsave">Salvar</button>' : ''}<button class="b l" data-a="ttoggle">${tm.start ? 'Pausar' : tm.acc ? 'Continuar' : 'Iniciar'}</button></div>`,
+});
+setInterval(() => { const c = $('#clock'); if (c && tm.start) c.textContent = clock(); }, 500);
+
+/* ---------- Arquivados e configurações ---------- */
+const vArch = () => page({ title: 'Arquivados', body: `<div class="list" style="padding-top:8px">${S.all('habit').filter(h => h.archived).map(h => `<div class="row" tabindex="0" role="button" data-a="hmenu" data-id="${esc(h.id)}" style="--c:${hex(h.color)}"><span class="pill">${esc(h.name)}</span><span class="t"></span>${ic('dots')}</div>`).join('') || '<div class="empty"><b>Nada arquivado</b>Hábitos arquivados saem da lista, mas guardam o histórico</div>'}</div>` });
+function vCfg() {
+  const c = S.syncCfg();
+  const sync = c ? `<p class="hint">Salvando em <b>${esc(c.owner)}/${esc(c.repo)}</b><br><span class="sync">${esc(syncText())}</span></p><div class="foot in-page"><button class="b" data-a="syncoff">Desligar</button><button class="b l" data-a="syncnow">Sincronizar agora</button></div>`
+    : `<p class="hint">1. Crie um repositório <b>privado</b> no GitHub, por exemplo <b>habitos-dados</b>.<br>2. Em <b>Settings → Developer settings → Personal access tokens → Fine-grained tokens</b>, gere um token só para esse repositório, com <b>Contents: Read and write</b>.<br>3. Preencha abaixo em cada aparelho.</p>
+<label class="f">Usuário do GitHub<input class="in" id="so" autocapitalize="none" autocomplete="off" spellcheck="false"></label><label class="f">Repositório<input class="in" id="sr" value="habitos-dados" autocapitalize="none" spellcheck="false"></label><label class="f">Token<input class="in" id="st" type="password" autocomplete="off"></label>
+<p class="hint">O token fica salvo só neste navegador. Não use em aparelhos de outras pessoas.</p><div class="foot in-page"><button class="b l" data-a="syncon">Conectar</button></div>`;
+  return page({ title: 'Configurações', body: `<div class="sec">${ic('redo', 20)}<span>Sincronizar celular e PC</span></div>${sync}<div class="sec">${ic('box', 20)}<span>Cópia de segurança</span></div><div class="foot in-page"><button class="b" data-a="import">Importar</button><button class="b" data-a="export">Exportar</button></div>` });
+}
+
+/* ---------- Painéis ---------- */
+let ctx = null;
+function sheet(html, c = null) { ctx = c; dlg.innerHTML = `<div class="dl">${html}</div>`; if (!dlg.open) dlg.showModal(); }
+const ask = (title, text, label, fn) => sheet(`<h2>${esc(title)}</h2><p>${esc(text)}</p><button class="b red" data-a="yes">${esc(label)}</button><button class="b" data-a="close">Cancelar</button>`, { fn });
+const lastWeight = h => { const l = S.logsOf(h), k = Object.keys(l).sort().at(-1); return k ? l[k] : 70; };
+// Valor do dia que completa a meta do período.
+const needed = h => { const l = S.logsOf(h); return Math.max(0, h.target - L.total(h, l, sel) + (l[sel] ?? 0)); };
+function logSheet(h) {
+  if (sel > today()) return toast('Esse dia ainda não chegou');
+  if (sel < h.start) return toast('O hábito começa depois desse dia');
+  if (h.type === 'journal') { draftKey = ''; return go(`#/entrada/nova/${h.id}`); }
+  const v = S.logsOf(h)[sel], head = `<h2>${esc(h.name)}</h2><p>${sel === today() ? 'Hoje' : dm(sel)}</p>`;
+  const rm = v == null ? '' : '<button class="b red" data-a="clearlog">Apagar registro</button>';
+  if (h.type === 'mood') return sheet(`${head}<div class="moods">${MOODS.map(([n, e, t]) => `<button data-a="logv" data-v="${n}"><span>${e}</span>${t}</button>`).join('')}</div>${rm}`, { h });
+  const full = h.type === 'count' && h.goal === 'pos' && needed(h) > (v ?? 0) ? `<button class="b" data-a="logv" data-v="${needed(h)}">Completar meta</button>` : '';
+  sheet(`${head}<div class="step"><button data-a="step" data-n="-1" aria-label="Diminuir">${ic('minus')}</button><input id="lv" type="number" inputmode="decimal" step="any" min="0" value="${v ?? (h.type === 'weight' ? lastWeight(h) : 0)}" aria-label="Valor"><button data-a="step" data-n="1" aria-label="Aumentar">${ic('plus')}</button></div><p>${h.type === 'weight' ? 'kg' : unitOf(h.unit, 2)}</p>${full}<button class="b l" data-a="logsave">Salvar</button>${rm}`, { h });
+}
+const setValue = v => { const { h } = ctx; dlg.close(); S.setLog(h.id, sel, v); };
+
+/* ---------- Ações ---------- */
+const A = {
+  go: d => { draftKey = ''; dlg.close(); go(d.to); },
+  menu: () => sheet(nav()),
+  close: () => dlg.close(),
+  yes: () => { const { fn } = ctx; dlg.close(); fn(); },
+  day: d => { sel = d.d; render(); },
+  pick: d => { sel = d.d; render(); },
+  week: d => { sel = L.addDays(sel, +d.n); render(); },
+  totoday: () => { sel = today(); render(); },
+  fold: d => { collapsed[d.k] = !collapsed[d.k]; save('habitos.fechados', collapsed); render(); },
+  add: () => sheet(`<h2>Adicionar</h2><button class="b" data-a="go" data-to="#/tarefa/nova">${ic('list')}Nova tarefa</button><button class="b" data-a="go" data-to="#/novo">${ic('checkbox')}Novo hábito</button><button class="b" data-a="go" data-to="#/entrada/nova">${ic('note')}Escrever no diário</button>`),
+  tick: d => {
+    const h = S.get(d.id), l = S.logsOf(h), v = l[sel] ?? 0;
+    if (h.type === 'quit') return go('#/habito/' + h.id);
+    if (sel > today()) return toast('Esse dia ainda não chegou');
+    if (h.type !== 'count') return logSheet(h);
+    if (h.goal === 'pos' && L.isDone(h, l, sel)) return h.target === 1 && v ? S.setLog(h.id, sel, null) : logSheet(h);
+    if (h.target > 12 || ['minutos', 'horas', 'km', 'ml', 'kcal', 'passos'].includes(h.unit)) return logSheet(h);
+    S.setLog(h.id, sel, v + 1);
+  },
+  todo: d => { const t = S.get(d.id); S.put({ ...t, done: !t.done, doneAt: t.done ? '' : today() }); },
+  log: d => logSheet(S.get(d.id)),
+  logv: d => setValue(+d.v),
+  logsave: () => { const v = $('#lv').valueAsNumber; if (!(v >= 0)) return toast('Digite um número'); setValue(v === 0 && ctx.h.goal !== 'neg' ? null : v); },
+  clearlog: () => setValue(null),
+  relapse: d => ask('Registrar recaída?', 'O tempo volta a contar a partir de agora. Seu histórico fica guardado.', 'Registrar recaída', () => { S.setLog(d.id, today(), 1); S.put({ ...S.get(d.id), quitAt: Date.now() }); }),
+  step: (d, el) => { const i = $('input', el.parentNode); i.value = Math.max(+i.min || 0, Math.round(((+i.value || 0) + +d.n) * 100) / 100); i.dispatchEvent(new Event('input', { bubbles: true })); },
+  custom: d => { draft = newHabit(d.t); draftKey = 'h'; go('#/form'); },
+  suggest: d => { const g = SUGGEST[d.g]; draft = newHabit(g.type, Object.values(g.rows)[d.r][d.i]); draftKey = 'h'; go('#/form'); },
+  color: d => { draft.color = d.v; render(); },
+  dow: d => { const i = +d.i; draft.days = draft.days.includes(i) ? draft.days.filter(x => x !== i) : [...draft.days, i]; render(); },
+  savehabit: d => {
+    const h = { ...draft, name: draft.name.trim(), target: Number(draft.target), num: Math.round(Number(draft.num)), dur: Math.max(5, Number(draft.dur) || 30) };
+    if (h.type !== 'count') { h.goal = 'pos'; h.period = 'day'; h.unit = 'vez'; if (h.type !== 'journal') { h.target = 1; h.sched = 'every'; } }
+    if (!h.name) return toast('Dê um nome ao hábito');
+    if (!(h.target > 0) && !(h.goal === 'neg' && h.target === 0)) return toast('A meta precisa ser maior que zero');
+    if (h.sched === 'days' && !h.days.length) return toast('Escolha pelo menos um dia');
+    if (h.sched === 'num' && !(h.num >= 1 && h.num <= 7)) return toast('Escolha de 1 a 7 dias por semana');
+    if (h.type === 'quit') { const q = L.ymd(new Date(h.quitAt)); h.start = d.id && h.start < q ? h.start : q; }
+    if (!h.start) return toast('Escolha a data de início');
+    h.id = d.id || S.uid(); h.kind = 'habit'; h.createdAt ??= Date.now();
+    draftKey = ''; S.put(h); go(d.id ? '#/habito/' + h.id : '#/hoje'); toast('Hábito salvo');
+  },
+  savetodo: d => {
+    const t = { ...draft, title: draft.title.trim(), priority: +draft.priority };
+    if (!t.title) return toast('Escreva a tarefa');
+    if (!t.date) return toast('Escolha a data');
+    t.id = d.id === 'nova' ? S.uid() : d.id; t.kind = 'todo';
+    draftKey = ''; S.put(t); go('#/hoje');
+  },
+  tmenu: d => ask('Excluir tarefa?', 'Não dá para desfazer.', 'Excluir', () => { draftKey = ''; S.del([d.id]); go('#/hoje'); }),
+  hmenu: d => { const h = S.get(d.id), id = esc(h.id); sheet(`<h2>${esc(h.name)}</h2><button class="b" data-a="go" data-to="#/editar/${id}">Editar</button><button class="b" data-a="arch" data-id="${id}">${h.archived ? 'Desarquivar' : 'Arquivar'}</button><button class="b red" data-a="delhabit" data-id="${id}">Excluir</button>`); },
+  arch: d => { const h = S.get(d.id); dlg.close(); S.put({ ...h, archived: !h.archived }); go(h.archived ? '#/hoje' : '#/arquivados'); },
+  delhabit: d => ask('Excluir hábito?', 'O hábito e o histórico somem de todos os aparelhos. Para só tirar da lista, use Arquivar.', 'Excluir', () => { S.del([...S.all('log').filter(l => l.habitId === d.id).map(l => l.id), d.id]); go('#/hoje'); }),
+  emenu: d => sheet(`<h2>Entrada</h2><button class="b" data-a="go" data-to="#/entrada/${esc(d.id)}">Editar</button><button class="b red" data-a="delentry" data-id="${esc(d.id)}">Excluir</button>`),
+  delentry: d => ask('Excluir entrada?', 'Não dá para desfazer.', 'Excluir', () => { draftKey = ''; S.del([d.id]); go('#/diario'); }),
+  saveentry: d => {
+    const html = clean($('#ed').innerHTML);
+    if (!plain(html).trim()) return toast('Escreva alguma coisa');
+    if (!draft.date) return toast('Escolha a data');
+    const e = { ...draft, html, kind: 'entry', id: d.id === 'nova' ? S.uid() : d.id };
+    draftKey = ''; S.put(e); go('#/diario');
+  },
+  cal: d => { calDate = +d.n ? L.addDays(calDate, +d.n) : today(); render(); },
+  calday: d => { sel = d.d; go('#/hoje'); },
+  hm: d => { hmonth = L.monthStart(+d.n > 0 ? L.addDays(L.monthEnd(hmonth), 1) : L.addDays(L.monthStart(hmonth), -1)); render(); },
+  rmode: d => { rep.mode = d.m; render(); },
+  rnav: d => {
+    const n = +d.n;
+    if (!n) rep.date = today();
+    else if (rep.mode === 'week') rep.date = L.addDays(rep.date, 7 * n);
+    else if (rep.mode === 'month') rep.date = n > 0 ? L.addDays(L.monthEnd(rep.date), 1) : L.addDays(L.monthStart(rep.date), -1);
+    else rep.date = `${+rep.date.slice(0, 4) + n}-01-01`;
+    render();
+  },
+  ttoggle: () => { if (tm.start) { tm.acc = elapsedMs(); tm.start = 0; } else tm.start = Date.now(); saveTm(); render(); },
+  treset: () => { tm = { ...tm, start: 0, acc: 0 }; saveTm(); render(); },
+  tsave: () => {
+    const h = S.get(tm.habit), m = Math.round(elapsedMs() / 60000);
+    if (!h) return toast('Escolha um hábito');
+    if (m < 1) return toast('Espere pelo menos um minuto');
+    S.setLog(h.id, today(), Math.round(((S.logsOf(h)[today()] ?? 0) + (h.unit === 'horas' ? m / 60 : m)) * 100) / 100);
+    A.treset(); toast(`${m} min somados a ${h.name}`);
+  },
+  syncon: async () => {
+    const c = { owner: $('#so').value.trim(), repo: $('#sr').value.trim(), token: $('#st').value.trim() };
+    if (!c.owner || !c.repo || !c.token) return toast('Preencha os três campos');
+    await S.setSync(c);
+    if (S.status.state === 'err') { const m = S.status.msg; S.setSync(null); return toast(m); }
+    render(); toast('Sincronização ligada');
+  },
+  syncoff: () => ask('Desligar sincronização?', 'Os hábitos continuam neste aparelho e no GitHub.', 'Desligar', () => { S.setSync(null); render(); }),
+  syncnow: async () => { await S.syncNow(); toast(S.status.msg); },
+  export: () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([S.exportData()], { type: 'application/json' })); a.download = `habitos-${today()}.json`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); },
+  import: () => { const i = document.createElement('input'); i.type = 'file'; i.accept = '.json'; i.onchange = async () => { try { toast(`${S.importData(await i.files[0].text())} registros importados`); } catch { toast('Esse arquivo não é uma cópia válida'); } }; i.click(); },
+};
+
+/* ---------- Rotas e eventos ---------- */
+const VIEWS = { hoje: vToday, novo: vNew, form: () => vForm(), editar: vForm, habito: vHabit, tarefa: vTodo, diario: vJournal, entrada: vEntry, calendario: vCal, relatorios: vRep, cronometro: vTimer, arquivados: vArch, config: vCfg };
+let lastHash = null;
+function render() {
+  const [r, ...args] = route(), top = $('main')?.scrollTop ?? 0, same = lastHash === location.hash;
+  const html = VIEWS[r]?.(...args);
+  if (html == null) { lastHash = null; location.replace('#/hoje'); return; }
+  app.innerHTML = html;
+  $('main').scrollTop = same ? top : r === 'calendario' ? 400 : 0;
+  lastHash = location.hash;
+}
+addEventListener('hashchange', () => {
+  dlg.close();
+  const r = route()[0];
+  if (r !== 'form') draftKey = '';
+  if (r !== 'novo') find = '';
+  hmonth = sel;
+  render();
+});
+document.addEventListener('click', e => {
+  if (e.target === dlg) return dlg.close();
+  const el = e.target.closest('[data-a]');
+  if (el) A[el.dataset.a]?.(el.dataset, el);
+});
+document.addEventListener('mousedown', e => {
+  const b = e.target.closest('[data-fmt]');
+  if (!b) return;
+  e.preventDefault();
+  $('#ed').focus();
+  if (b.dataset.fmt === 'check') {
+    // A caixa de seleção sempre começa em uma linha própria.
+    document.execCommand('defaultParagraphSeparator', false, 'div');
+    if ($('#ed').textContent.trim() || $('#ed input')) document.execCommand('insertParagraph');
+    document.execCommand('formatBlock', false, 'div');
+    document.execCommand('insertHTML', false, '<input type="checkbox">&nbsp;');
+  }
+  else document.execCommand(b.dataset.fmt, false, b.dataset.v || null);
+});
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  if (e.target.matches('[data-fmt]')) { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); }
+  else if (e.target.matches('[tabindex][data-a]')) { e.preventDefault(); e.target.click(); }
+});
+document.addEventListener('input', e => {
+  const el = e.target, f = el.dataset?.f;
+  if (el.id === 'ed') draft.html = el.innerHTML;
+  else if (f === 'quit') { const t = new Date(el.value).getTime(); if (t <= Date.now()) draft.quitAt = t; }
+  else if (f && draft) {
+    draft[f] = el.value;
+    if (f === 'name' && $('#hname')) $('#hname').textContent = el.value || 'Personalizado';
+    if ('r' in el.dataset) render();
+  } else if (el.id === 'find') { find = el.value; const p = el.selectionStart; render(); const n = $('#find'); n.focus(); n.setSelectionRange(p, p); }
+  else if (el.id === 'jq') { jf.q = el.value; $('#entries').innerHTML = entryCards(); }
+  else if (el.dataset?.j) { jf[el.dataset.j] = el.value; $('#entries').innerHTML = entryCards(); }
+  else if (el.dataset?.t) { tm[el.dataset.t] = el.value; saveTm(); render(); }
+});
+document.addEventListener('change', e => { if (e.target.type === 'checkbox' && e.target.closest('#ed')) { e.target.toggleAttribute('checked', e.target.checked); draft.html = $('#ed').innerHTML; } });
+// Colar no diário entra como texto simples.
+document.addEventListener('paste', e => { if (e.target.closest?.('#ed')) { e.preventDefault(); document.execCommand('insertText', false, e.clipboardData.getData('text/plain')); } });
+let tx = null;
+document.addEventListener('touchstart', e => { tx = e.target.closest('#strip') ? e.touches[0].clientX : null; }, { passive: true });
+document.addEventListener('touchend', e => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 50) { sel = L.addDays(sel, dx < 0 ? 7 : -7); render(); } });
+
+// Uma sincronização não pode redesenhar a tela no meio de uma digitação.
+const editing = () => ['novo', 'form', 'editar', 'tarefa', 'entrada', 'config'].includes(route()[0]);
+S.onChange(why => {
+  if (why === 'status') document.querySelectorAll('.sync').forEach(x => (x.textContent = syncText()));
+  else if (why === 'local' || !editing()) render();
+});
+function wake() {
+  const t = today();
+  if (t !== lastDay) { if (sel === lastDay) sel = t; lastDay = t; if (!editing()) render(); }
+  S.syncNow();
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
+addEventListener('online', () => S.syncNow());
+setInterval(() => { if (!document.hidden) wake(); }, 60000);
+render();
+S.syncNow();
+if ('serviceWorker' in navigator && location.hostname !== '127.0.0.1' && location.hostname !== 'localhost') navigator.serviceWorker.register('sw.js');
