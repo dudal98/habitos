@@ -1,5 +1,6 @@
 // O que mudou, do mais novo ao mais antigo. Aparece ao tocar na versão.
 export const NEWS = [
+  ['10 dez', 'Mude a ordem dos hábitos na tela Hoje'],
   ['10 dez', 'Hábitos de 15 em 15 dias, ou no intervalo que você quiser'],
   ['9 dez', 'O diário mostra os hábitos que você registrou, com o horário'],
   ['9 dez', 'Retrospectiva com visual novo, em formato de story'],

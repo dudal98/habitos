@@ -29,7 +29,7 @@ const route = () => (location.hash.replace(/^#\//, '') || 'hoje').split('/');
 let sel = today(), lastDay = sel, calDate = sel, rep = { mode: 'year', date: sel }, hmonth = sel;
 let jf = { q: '', label: '', kind: '' }, jmax = 60, jhit = null, draft = null, draftKey = '', find = '';
 let collapsed = local('habitos.fechados', {});
-const habits = () => S.all('habit').filter(h => !h.archived).sort((a, b) => (a.createdAt ?? 0) - (b.createdAt ?? 0));
+const habits = () => S.all('habit').filter(h => !h.archived).sort((a, b) => (a.pos ?? 1e9) - (b.pos ?? 1e9) || (a.createdAt ?? 0) - (b.createdAt ?? 0));
 const toast = m => { const t = $('#toast'); t.textContent = m; t.className = 'on'; clearTimeout(toast.t); toast.t = setTimeout(() => (t.className = ''), 2600); };
 
 /* ---------- Peças ---------- */
@@ -91,14 +91,15 @@ function todoRow(t) {
   const when = t.date !== sel ? dm(t.date) : esc(t.time) || (sel === today() ? 'Hoje' : dm(t.date));
   return `<div class="row todo ${t.done ? 'done' : ''}" style="--c:${hex(t.color)}" tabindex="0" role="link" data-a="go" data-to="#/tarefa/${id}"><span class="ti">${ic('list', 19)}</span><span class="t">${esc(t.title)}</span><span class="meta"><span class="${late ? 'late' : ''}">${when}</span><div>${t.note ? ic('note', 15) : ''}${PRI[t.priority] ? `<span style="color:${PRI[t.priority]}">${ic('flag', 15)}</span>` : ''}</div></span><button class="tick ${t.done ? 'full' : ''}" data-a="todo" data-id="${id}" aria-pressed="${!!t.done}" aria-label="Concluir ${esc(t.title)}">${ic('check', 24)}</button></div>`;
 }
-const section = (key, icon, title, rows, left, total) => !total ? '' :
-  `<button class="sec" data-a="fold" data-k="${key}" aria-expanded="${!collapsed[key]}">${ic(icon, 20)}<span>${title}</span><em>${left}</em><i class="ring" style="--p:${(total - left) / total * 100}"><b>${ic(collapsed[key] ? 'right' : 'down', 18)}</b></i></button>${collapsed[key] ? '' : `<div class="list">${rows}</div>`}`;
+const section = (key, icon, title, rows, left, total, sort) => !total ? '' :
+  `${sort ? '<div class="sech">' : ''}<button class="sec" data-a="fold" data-k="${key}" aria-expanded="${!collapsed[key]}">${ic(icon, 20)}<span>${title}</span><em>${left}</em><i class="ring" style="--p:${(total - left) / total * 100}"><b>${ic(collapsed[key] ? 'right' : 'down', 18)}</b></i></button>${sort ? `${btn('order', 'sort', `Mudar a ordem: ${title}`, 'sq bare', `data-k="${key}"`)}</div>` : ''}${collapsed[key] ? '' : `<div class="list">${rows}</div>`}`;
 function teamRow(t) {
   const v = L.teamView(t, sel, Social.me()?.id), id = esc(t.id), name = esc(t.name), shown = t.mode === 'sum' ? v.total : v.mine, p = Math.min(100, shown / t.target * 100);
   const tick = v.done ? `<button class="tick full" data-a="gtick" data-id="${id}" aria-label="Meta cumprida: ${name}">${ic('check', 26)}</button>`
     : `<button class="tick" style="--q:${p}" data-a="gtick" data-id="${id}" aria-label="Registrar ${name}"><svg class="rg" viewBox="0 0 44 44">${RG('#4a4a4a')}</svg><svg class="rg pg" viewBox="0 0 44 44">${RG(hex(t.color))}</svg>${ic('plus', 22)}</button>`;
   return `<div class="row hab ${v.done ? 'done' : ''}" style="--c:${hex(t.color)};--p:${p}" tabindex="0" role="link" data-a="go" data-to="#/grupo/${id}"><span class="pill">${name}</span><span class="badge" title="Membros">${v.rows.length}${ic('people', 16)}</span><span class="v">${num(shown)} / ${num(t.target)} ${esc(unitOf(t.unit, Number(t.target)))}</span>${tick}</div>`;
 }
+const GROUPS = [['day', 'Hábitos diários', h => h.type !== 'quit' && L.periodOf(h) === 'day'], ['week', 'Hábitos semanais', h => L.periodOf(h) === 'week'], ['month', 'Hábitos mensais', h => L.periodOf(h) === 'month'], ['quit', 'Parando', h => h.type === 'quit']];
 function vToday() {
   const td = today(), ws = L.weekStart(sel);
   const todos = S.all('todo').filter(t => (t.done ? (t.doneAt || t.date) === sel : t.date === sel || (sel === td && t.date < td)))
@@ -106,7 +107,6 @@ function vToday() {
   const due = habits().filter(h => L.isDue(h, sel));
   // Em dias passados, dá para registrar também os hábitos criados depois.
   const later = sel < td ? habits().filter(h => h.type !== 'quit' && h.start > sel && L.isDue({ ...h, start: sel }, sel)) : [];
-  const groups = [['day', 'Hábitos diários', h => h.type !== 'quit' && L.periodOf(h) === 'day'], ['week', 'Hábitos semanais', h => L.periodOf(h) === 'week'], ['month', 'Hábitos mensais', h => L.periodOf(h) === 'month'], ['quit', 'Parando', h => h.type === 'quit']];
   const teams = sel >= L.addDays(td, -30) ? Social.teams().filter(t => L.teamActive(t, sel)) : [];
   const alert = news() ? `<button class="alert" data-a="go" data-to="#/amigos">${ic('people', 20)}<span>${news() === 1 ? '1 convite esperando' : news() + ' convites esperando'}</span>${ic('right', 18)}</button>` : '';
   const teamSec = section('team', 'people', 'Metas do grupo', teams.map(teamRow).join(''), teams.filter(t => !L.teamView(t, sel, Social.me()?.id).done).length, teams.length);
@@ -115,7 +115,7 @@ function vToday() {
   const recap = sel === td && L.dow(td) < 2 && local('habitos.semana', '') !== lastWeek() && weekData(lastWeek()).rate != null ? `<button class="alert" data-a="go" data-to="#/semana">${ic('week', 20)}<span>O resumo da sua semana está pronto</span>${ic('right', 18)}</button>` : '';
   const yr = yearOf(td), wrapped = sel === td && inSeason(td) && local('habitos.ano', 0) !== yr && !yearInfo(yr).empty ? yearAlert(yr, `Sua retrospectiva de ${yr} está pronta`) : '';
   const body = alert + cheer + wrapped + recap + rest + section('todo', 'list', 'Lista de tarefas', todos.map(todoRow).join(''), todos.filter(t => !t.done).length, todos.length) +
-    groups.map(([k, t, f]) => { const g = due.filter(f); return section(k, k === 'quit' ? 'ban' : 'rows', t, g.map(habitRow).join(''), g.filter(h => !L.isDone(h, S.logsOf(h), sel)).length, g.length); }).join('') + teamSec + section('later', 'rows', 'Hábitos que começaram depois', later.map(habitRow).join(''), later.length, later.length);
+    GROUPS.map(([k, t, f]) => { const g = due.filter(f); return section(k, k === 'quit' ? 'ban' : 'rows', t, g.map(habitRow).join(''), g.filter(h => !L.isDone(h, S.logsOf(h), sel)).length, g.length, habits().filter(f).length > 1); }).join('') + teamSec + section('later', 'rows', 'Hábitos que começaram depois', later.map(habitRow).join(''), later.length, later.length);
   return page({
     left: burger + btn('go', 'chart', 'Relatórios', 'sq bare', 'data-to="#/relatorios"'),
     title: `<button data-a="totoday" title="Voltar para hoje">${sel === td ? 'Hoje' : dm(sel)}</button>`,
@@ -505,6 +505,26 @@ function logSheet(h) {
   const full = h.type === 'count' && h.goal === 'pos' && needed(h) > (v ?? 0) ? `<button class="b" data-a="logv" data-v="${needed(h)}">Completar meta</button>` : '';
   sheet(`${head}<div class="step"><button data-a="step" data-n="-1" aria-label="Diminuir">${ic('minus')}</button><input id="lv" type="number" inputmode="decimal" step="any" min="0" value="${v ?? 0}" aria-label="Valor"><button data-a="step" data-n="1" aria-label="Aumentar">${ic('plus')}</button></div><p>${unitOf(h.unit, 2)}</p>${full}<button class="b l" data-a="logsave">Salvar</button>${rm}`, { h });
 }
+// Ordem dos hábitos: arrastar pela alça ou usar as setas.
+function orderSheet(k) {
+  const [, title, f] = GROUPS.find(g => g[0] === k);
+  sheet(`<h2>Ordem dos ${title === 'Parando' ? 'hábitos que você está parando' : title.toLowerCase()}</h2><p class="small">Arraste pela alça ou use as setas.</p><div id="olist">${habits().filter(f).map(h => `<div class="orow" data-id="${esc(h.id)}" style="--c:${hex(h.color)}"><span class="grip" aria-hidden="true">${ic('grip')}</span><i></i><span class="t">${esc(h.name)}</span>${btn('omove', 'up', `Subir ${esc(h.name)}`, 'sq', 'data-n="-1"')}${btn('omove', 'down', `Descer ${esc(h.name)}`, 'sq', 'data-n="1"')}</div>`).join('')}</div><button class="b" data-a="oaz">Ordem alfabética</button><button class="b l" data-a="close">Pronto</button>`);
+}
+function saveOrder() {
+  const ids = [...document.querySelectorAll('#olist .orow')].map(x => x.dataset.id).filter(S.get), set = new Set(ids);
+  // Só troca de lugar quem está na lista; os outros hábitos ficam onde estavam.
+  const all = habits().map(h => S.get(set.has(h.id) ? ids.shift() : h.id));
+  S.putAll(all.map((h, i) => ({ ...h, pos: i })).filter((h, i) => all[i].pos !== i));
+}
+let drag = null;
+function dragMove(y) {
+  const mid = e => { const q = e.getBoundingClientRect(); return q.top + q.height / 2; };
+  let e;
+  while ((e = drag.previousElementSibling) && y < mid(e)) drag.after(e);
+  while ((e = drag.nextElementSibling) && y > mid(e)) drag.before(e);
+  const box = dlg.getBoundingClientRect();
+  if (y < box.top + 70) dlg.scrollTop -= 10; else if (y > box.bottom - 70) dlg.scrollTop += 10;
+}
 let pc = null;
 function phoneSheet() {
   sheet(`<h2>Calendário do celular</h2><p>${esc(pc.title)}</p>${pc.todo ? '' : pc.gap ? `<p>De ${pc.gap} em ${pc.gap} dias</p>` : pc.mdays.length ? `<p>Todo ${schedText({ sched: 'mdays', mdays: pc.mdays })}</p>` : `<div class="days">${DIAS.map((x, i) => `<button class="${pc.days.includes(i) ? 'on' : ''}" aria-pressed="${pc.days.includes(i)}" data-a="pday" data-i="${i}">${x}</button>`).join('')}</div>`}<label class="f pf">Horário (vazio = dia todo)<input class="in" id="ptime" type="time" value="${esc(pc.time)}"></label><button class="b l" data-a="pgoogle">Google Agenda</button><button class="b" data-a="pics">iPhone ou outro calendário</button><p class="small">Se mudar o horário ou os dias aqui no app, coloque de novo no celular.</p>`);
@@ -579,6 +599,18 @@ const A = {
   week: d => { sel = L.addDays(sel, +d.n); render(); },
   totoday: () => { sel = today(); render(); },
   fold: d => { collapsed[d.k] = !collapsed[d.k]; save('habitos.fechados', collapsed); render(); },
+  order: d => orderSheet(d.k),
+  omove: (d, el) => {
+    const row = el.closest('.orow'), to = d.n < 0 ? row.previousElementSibling : row.nextElementSibling;
+    if (!to) return;
+    d.n < 0 ? to.before(row) : to.after(row);
+    saveOrder(); el.focus();
+  },
+  oaz: () => {
+    const box = $('#olist'), name = x => x.querySelector('.t').textContent;
+    box.append(...[...box.children].sort((a, b) => name(a).localeCompare(name(b), 'pt-BR')));
+    saveOrder();
+  },
   add: () => sheet(`<h2>Adicionar</h2><button class="b" data-a="go" data-to="#/tarefa/nova">${ic('list')}Nova tarefa</button><button class="b" data-a="go" data-to="#/novo">${ic('checkbox')}Novo hábito</button><button class="b" data-a="go" data-to="#/entrada/nova">${ic('note')}Escrever no diário</button><button class="b" data-a="rest">${ic('rest')}Dia de folga</button>`),
   rest: () => sheet(`<h2>Dia de folga</h2><p>Viagem, doença ou descanso: os hábitos desses dias não quebram sua sequência. Se fizer mesmo assim, conta.</p><label class="f pf">De<input class="in" type="date" id="ra" value="${sel}"></label><label class="f pf">Até<input class="in" type="date" id="rb" value="${sel}"></label><button class="b l" data-a="saverest">Salvar</button>`),
   saverest: () => {
@@ -728,7 +760,7 @@ const A = {
     dlg.close(); toast('Abra o arquivo baixado para adicionar ao calendário');
   },
   deltodo: d => ask('Excluir tarefa?', 'Não dá para desfazer.', 'Excluir', () => { draftKey = ''; S.del([d.id]); go('#/hoje'); }),
-  hmenu: d => { const h = S.get(d.id), id = esc(h.id); sheet(`<h2>${esc(h.name)}</h2><button class="b" data-a="go" data-to="#/editar/${id}">Editar</button>${h.type === 'quit' ? '' : `<button class="b" data-a="phone" data-id="${id}">${ic('cal', 20)}Colocar no calendário do celular</button>`}<button class="b" data-a="arch" data-id="${id}">${h.archived ? 'Desarquivar' : 'Arquivar'}</button><button class="b red" data-a="delhabit" data-id="${id}">Excluir</button>`); },
+  hmenu: d => { const h = S.get(d.id), id = esc(h.id); sheet(`<h2>${esc(h.name)}</h2><button class="b" data-a="go" data-to="#/editar/${id}">Editar</button>${h.type === 'quit' ? '' : `<button class="b" data-a="phone" data-id="${id}">${ic('cal', 20)}Colocar no calendário do celular</button>`}${h.archived ? '' : `<button class="b" data-a="order" data-k="${GROUPS.find(g => g[2](h))[0]}">${ic('sort', 20)}Mudar a ordem</button>`}<button class="b" data-a="arch" data-id="${id}">${h.archived ? 'Desarquivar' : 'Arquivar'}</button><button class="b red" data-a="delhabit" data-id="${id}">Excluir</button>`); },
   arch: d => { const h = S.get(d.id); dlg.close(); S.put({ ...h, archived: !h.archived }); go(h.archived ? '#/hoje' : '#/arquivados'); },
   delhabit: d => ask('Excluir hábito?', 'O hábito e o histórico somem de todos os aparelhos. Para só tirar da lista, use Arquivar.', 'Excluir', () => { const h = S.get(d.id); S.del([...S.all('log').filter(l => l.habitId === d.id).map(l => l.id), d.id]); if (h.type === 'weight') Photos.removeAll(d.id).catch(() => {}); go('#/hoje'); }),
   emenu: d => sheet(`<h2>Entrada</h2><button class="b" data-a="go" data-to="#/entrada/${esc(d.id)}">Editar</button><button class="b red" data-a="delentry" data-id="${esc(d.id)}">Excluir</button>`),
@@ -922,6 +954,13 @@ document.addEventListener('mousedown', e => {
   }
   else document.execCommand(b.dataset.fmt, false, b.dataset.v || null);
 });
+document.addEventListener('pointerdown', e => {
+  const g = e.target.closest('.grip');
+  if (!g || e.button) return;
+  e.preventDefault(); drag = g.closest('.orow'); drag.classList.add('drag');
+});
+document.addEventListener('pointermove', e => { if (drag) dragMove(e.clientY); });
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => { if (drag) { drag.classList.remove('drag'); drag = null; saveOrder(); } });
 document.addEventListener('pointerdown', e => { yheld = e.target.matches('.yprev, .ynext') ? Date.now() : 0; $('.story')?.classList.toggle('hold', !!yheld); });
 for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, () => $('.story')?.classList.remove('hold'));
 document.addEventListener('animationend', e => { if (e.animationName === 'yfill') A.ystep({ n: 1 }); });

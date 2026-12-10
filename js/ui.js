@@ -2,6 +2,7 @@
 const LIKE = '<path d="M4 11h3v9H4zM9 11l4-8c2 0 2.5 1.5 2 3l-.8 3H20l-2 11H9z" fill="currentColor" stroke="none"/>';
 const P = {
   menu: '<path d="M4 7h16M4 12h16M4 17h16"/>', left: '<path d="M15 5l-7 7 7 7"/>', right: '<path d="M9 5l7 7-7 7"/>',
+  grip: '<path d="M5 9h14M5 15h14"/>', sort: '<path d="M8 5v14M4 15l4 4 4-4M16 19V5M12 9l4-4 4 4"/>',
   down: '<path d="M7 10l5 5 5-5"/>', up: '<path d="M7 14l5-5 5 5"/>', plus: '<path d="M12 5v14M5 12h14"/>', minus: '<path d="M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
   timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4M9.5 2.5h5M18 7l1.3-1.3"/>',
