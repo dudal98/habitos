@@ -22,3 +22,8 @@ test('calendário: vira o dia, escapa texto e quebra linhas longas', () => {
   assert.ok(s.includes('DTEND:20261214T001500')); assert.ok(s.includes('Água\\, luz\\; gás'));
   for (const l of s.split('\r\n')) assert.ok(new TextEncoder().encode(l).length <= 75);
 });
+test('calendário: de 15 em 15 dias', () => {
+  const e = ev({ gap: 15, since: '2026-12-10' });
+  assert.equal(I.rule(e), 'FREQ=DAILY;INTERVAL=15');
+  assert.deepEqual(['2026-12-10', '2026-12-11', '2026-12-01', '2027-01-09'].map(d => I.firstDate(e, d)), ['2026-12-10', '2026-12-25', '2026-12-10', '2027-01-09']);
+});

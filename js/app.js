@@ -51,6 +51,7 @@ function schedText(h) {
   if (h.sched === 'num') return `${h.num}× por semana`;
   if (h.sched === 'days') return [...h.days].sort((a, b) => a - b).map(i => DIAS[i]).join(', ');
   if (h.sched === 'mdays') { const d = [...(h.mdays ?? [])].sort((a, b) => a - b); return d.length > 1 ? `dias ${d.slice(0, -1).join(', ')} e ${d.at(-1)} do mês` : `dia ${d[0]} do mês`; }
+  if (h.sched === 'gap') return `de ${h.gap} em ${h.gap} dias`;
   return '';
 }
 function goalText(h) {
@@ -139,10 +140,17 @@ function vNew() {
     foot: `<div class="foot"><button class="b l" data-a="custom" data-t="count">Hábito personalizado ${ic('right', 18)}</button></div>`,
   });
 }
-const newHabit = (type, s = {}) => ({ name: '', color: '#9fa8da', type, goal: 'pos', target: 1, unit: 'vez', period: 'day', sched: 'every', days: [1, 2, 3, 4, 5], mdays: [+today().slice(8)], num: 3, start: today(), time: '', dur: 30, quitAt: Date.now(), ...s });
+const newHabit = (type, s = {}) => ({ name: '', color: '#9fa8da', type, goal: 'pos', target: 1, unit: 'vez', period: 'day', sched: 'every', days: [1, 2, 3, 4, 5], mdays: [+today().slice(8)], num: 3, gap: 15, since: today(), start: today(), time: '', dur: 30, quitAt: Date.now(), ...s });
 const stepper = (f, v, min = 0) => `<div class="step"><button data-a="step" data-n="-1" aria-label="Diminuir">${ic('down', 20)}</button><input type="number" inputmode="decimal" step="any" min="${min}" data-f="${f}" value="${esc(v)}" aria-label="Quantidade"><button data-a="step" data-n="1" aria-label="Aumentar">${ic('up', 20)}</button></div>`;
 const dtLocal = ms => { const d = new Date(ms); return `${L.ymd(d)}T${L.pad(d.getHours())}:${L.pad(d.getMinutes())}`; };
-const SCHED = [['every', 'Todos os dias da semana'], ['days', 'Dias específicos da semana'], ['num', 'Quantidade de dias por semana'], ['mdays', 'Dias fixos do mês']];
+const SCHED = [['every', 'Todos os dias da semana'], ['days', 'Dias específicos da semana'], ['num', 'Quantidade de dias por semana'], ['mdays', 'Dias fixos do mês'], ['gap', 'De 15 em 15 dias (ou outro intervalo)']];
+// Próximas datas de um hábito com intervalo, para conferir no formulário.
+function gapText(h) {
+  const gap = Math.round(Number(h.gap));
+  if (!(gap >= 2 && gap <= 365) || !h.since) return 'Escolha um intervalo de 2 a 365 dias e a data de início.';
+  const first = Ics.firstDate({ gap, since: h.since }, h.since > today() ? h.since : today());
+  return `Próximas datas: ${[0, 1, 2].map(i => dm(L.addDays(first, i * gap))).join(', ')}.`;
+}
 function vForm(id) {
   const key = 'h' + (id ?? '');
   if (draftKey !== key) {
@@ -158,7 +166,7 @@ function vForm(id) {
 <div class="mid">${d.goal === 'neg' ? 'No máximo' : 'Pelo menos'}<div>${stepper('target', d.target)}<select class="in" data-f="unit" aria-label="Unidade">${opts(UNITS.map(u => [u, unitOf(u, 2)]), d.unit)}</select></div>por<div><select class="in" data-f="period" data-r aria-label="Período">${opts([['day', 'Dia'], ['week', 'Semana'], ['month', 'Mês']], d.period)}</select></div></div>`;
   if (d.type === 'journal') body += `<div class="mid">Pelo menos<div>${stepper('target', d.target)}</div>vezes por dia</div>`;
   if (d.type !== 'quit' && (!isCount || d.period === 'day')) body += `<div class="freq">${SCHED.map(([k, t]) => `<label class="radio"><input type="radio" name="sched" data-f="sched" data-r value="${k}" ${d.sched === k ? 'checked' : ''}>${t}</label>`).join('')}
-${d.sched === 'days' ? `<div class="days">${DIAS.map((x, i) => `<button class="${d.days.includes(i) ? 'on' : ''}" aria-pressed="${d.days.includes(i)}" data-a="dow" data-i="${i}">${x}</button>`).join('')}</div>` : ''}${d.sched === 'num' ? `<div class="mid">${stepper('num', d.num, 1)}</div>` : ''}${d.sched === 'mdays' ? `<div class="days mdays">${L.range('2026-01-01', '2026-01-31').map((x, i) => `<button class="${d.mdays.includes(i + 1) ? 'on' : ''}" aria-pressed="${d.mdays.includes(i + 1)}" data-a="mday" data-i="${i + 1}">${i + 1}</button>`).join('')}</div><p class="hint">Nos meses mais curtos, os dias 29, 30 e 31 valem no último dia.</p>` : ''}</div>`;
+${d.sched === 'days' ? `<div class="days">${DIAS.map((x, i) => `<button class="${d.days.includes(i) ? 'on' : ''}" aria-pressed="${d.days.includes(i)}" data-a="dow" data-i="${i}">${x}</button>`).join('')}</div>` : ''}${d.sched === 'num' ? `<div class="mid">${stepper('num', d.num, 1)}</div>` : ''}${d.sched === 'mdays' ? `<div class="days mdays">${L.range('2026-01-01', '2026-01-31').map((x, i) => `<button class="${d.mdays.includes(i + 1) ? 'on' : ''}" aria-pressed="${d.mdays.includes(i + 1)}" data-a="mday" data-i="${i + 1}">${i + 1}</button>`).join('')}</div><p class="hint">Nos meses mais curtos, os dias 29, 30 e 31 valem no último dia.</p>` : ''}${d.sched === 'gap' ? `<div class="mid">A cada<div>${stepper('gap', d.gap, 2)}</div>dias, contando a partir de<div><input class="in" type="date" data-f="since" aria-label="Contar a partir de" value="${esc(d.since)}"></div><span id="gaphint" style="text-align:center">${gapText(d)}</span></div>` : ''}</div>`;
   if (d.type === 'weight') body += W.formFields(d, opts);
   if (d.type === 'quit') body += `<label class="f">Parei em<input class="in" type="datetime-local" data-f="quit" value="${dtLocal(d.quitAt)}" style="width:230px"></label>`;
   else if (d.type !== 'journal' && d.type !== 'weight') body += `<label class="f">Começa em<input class="in" type="date" data-f="start" value="${esc(d.start)}"></label><label class="f">Horário no calendário<input class="in" type="time" data-f="time" value="${esc(d.time)}"></label><label class="f">Duração (minutos)<input class="in" type="number" min="5" data-f="dur" value="${esc(d.dur)}"></label>`;
@@ -499,10 +507,10 @@ function logSheet(h) {
 }
 let pc = null;
 function phoneSheet() {
-  sheet(`<h2>Calendário do celular</h2><p>${esc(pc.title)}</p>${pc.todo ? '' : pc.mdays.length ? `<p>Todo ${schedText({ sched: 'mdays', mdays: pc.mdays })}</p>` : `<div class="days">${DIAS.map((x, i) => `<button class="${pc.days.includes(i) ? 'on' : ''}" aria-pressed="${pc.days.includes(i)}" data-a="pday" data-i="${i}">${x}</button>`).join('')}</div>`}<label class="f pf">Horário (vazio = dia todo)<input class="in" id="ptime" type="time" value="${esc(pc.time)}"></label><button class="b l" data-a="pgoogle">Google Agenda</button><button class="b" data-a="pics">iPhone ou outro calendário</button><p class="small">Se mudar o horário ou os dias aqui no app, coloque de novo no celular.</p>`);
+  sheet(`<h2>Calendário do celular</h2><p>${esc(pc.title)}</p>${pc.todo ? '' : pc.gap ? `<p>De ${pc.gap} em ${pc.gap} dias</p>` : pc.mdays.length ? `<p>Todo ${schedText({ sched: 'mdays', mdays: pc.mdays })}</p>` : `<div class="days">${DIAS.map((x, i) => `<button class="${pc.days.includes(i) ? 'on' : ''}" aria-pressed="${pc.days.includes(i)}" data-a="pday" data-i="${i}">${x}</button>`).join('')}</div>`}<label class="f pf">Horário (vazio = dia todo)<input class="in" id="ptime" type="time" value="${esc(pc.time)}"></label><button class="b l" data-a="pgoogle">Google Agenda</button><button class="b" data-a="pics">iPhone ou outro calendário</button><p class="small">Se mudar o horário ou os dias aqui no app, coloque de novo no celular.</p>`);
 }
 function phoneEvent() {
-  if (!pc.todo && !pc.days.length && !pc.mdays.length) { toast('Escolha pelo menos um dia'); return null; }
+  if (!pc.todo && !pc.gap && !pc.days.length && !pc.mdays.length) { toast('Escolha pelo menos um dia'); return null; }
   return { ...pc, date: Ics.firstDate(pc, pc.from) };
 }
 let pf = null, np = null;
@@ -664,7 +672,7 @@ const A = {
   dow: d => { const i = +d.i; draft.days = draft.days.includes(i) ? draft.days.filter(x => x !== i) : [...draft.days, i]; render(); },
   mday: d => { const i = +d.i; draft.mdays = draft.mdays.includes(i) ? draft.mdays.filter(x => x !== i) : [...draft.mdays, i]; render(); },
   savehabit: d => {
-    const h = { ...draft, name: draft.name.trim(), target: Number(draft.target), num: Math.round(Number(draft.num)), dur: Math.max(5, Number(draft.dur) || 30) };
+    const h = { ...draft, name: draft.name.trim(), target: Number(draft.target), num: Math.round(Number(draft.num)), gap: Math.round(Number(draft.gap)), dur: Math.max(5, Number(draft.dur) || 30) };
     if (h.type !== 'count') { h.goal = 'pos'; h.period = 'day'; h.unit = 'vez'; if (h.type !== 'journal') h.target = 1; if (h.type === 'quit') h.sched = 'every'; }
     if (h.type === 'journal' || h.type === 'weight') { h.time = ''; if (!d.id) h.start = today(); }
     if (!h.name) return toast('Dê um nome ao hábito');
@@ -682,6 +690,8 @@ const A = {
     delete h.goalsOn; delete h.g;
     if (h.sched === 'mdays' && !h.mdays.length) return toast('Escolha pelo menos um dia do mês');
     if (h.sched === 'days' && !h.days.length) return toast('Escolha pelo menos um dia');
+    if (h.sched === 'gap' && L.periodOf(h) === 'day' && !(h.gap >= 2 && h.gap <= 365)) return toast('Escolha um intervalo de 2 a 365 dias');
+    if (h.sched === 'gap' && !h.since) return toast('Escolha a partir de quando contar');
     if (h.sched === 'num' && !(h.num >= 1 && h.num <= 7)) return toast('Escolha de 1 a 7 dias por semana');
     if (h.type === 'quit') { const q = L.ymd(new Date(h.quitAt)); h.start = d.id && h.start < q ? h.start : q; }
     if (!h.start) return toast('Escolha a data de início');
@@ -697,12 +707,13 @@ const A = {
   },
   tmenu: d => { const t = S.get(d.id), id = esc(t.id); sheet(`<h2>${esc(t.title)}</h2><button class="b" data-a="phone" data-id="${id}">${ic('cal', 20)}Colocar no calendário do celular</button><button class="b red" data-a="deltodo" data-id="${id}">Excluir</button>`); },
   phone: d => {
-    const r = S.get(d.id), todo = r.kind === 'todo', month = r.sched === 'mdays' && L.periodOf(r) === 'day';
+    const r = S.get(d.id), todo = r.kind === 'todo', month = r.sched === 'mdays' && L.periodOf(r) === 'day', gap = !todo && L.everyGap(r);
     const all = [0, 1, 2, 3, 4, 5, 6], n = r.sched === 'num' ? r.num : r.type === 'count' && r.period === 'week' && r.unit === 'vez' ? r.target : 0;
     const spread = n > 0 && n < 7 ? all.filter(i => [[1], [1, 4], [1, 3, 5], [1, 2, 4, 5], [1, 2, 3, 4, 5], [1, 2, 3, 4, 5, 6]][Math.ceil(n) - 1].includes(i)) : all;
     pc = { id: r.id, title: todo ? r.title : r.name, color: r.color, todo, time: r.time || (todo ? '' : '08:00'), dur: Number(r.dur) || 30, from: todo ? r.date : r.start > today() ? r.start : today(),
-      days: todo || month ? [] : r.type === 'count' && r.period === 'month' ? [] : r.sched === 'days' && L.periodOf(r) === 'day' ? r.days : spread,
-      mdays: todo ? [] : month ? r.mdays : r.type === 'count' && r.period === 'month' ? [+today().slice(8)] : [] };
+      gap: gap ? r.gap : 0, since: r.since || r.start,
+      days: todo || month || gap ? [] : r.type === 'count' && r.period === 'month' ? [] : r.sched === 'days' && L.periodOf(r) === 'day' ? r.days : spread,
+      mdays: todo || gap ? [] : month ? r.mdays : r.type === 'count' && r.period === 'month' ? [+today().slice(8)] : [] };
     phoneSheet();
   },
   pday: d => { const i = +d.i; pc.days = pc.days.includes(i) ? pc.days.filter(x => x !== i) : [...pc.days, i]; phoneSheet(); },
@@ -939,6 +950,7 @@ document.addEventListener('input', e => {
     if (f === 'wunit' && draft.g?.peso) draft.g.peso = String(W.convert(Number(draft.g.peso), W.massUnit(draft), el.value));
     draft[f] = el.value;
     if (f === 'name' && $('#hname')) $('#hname').textContent = el.value || 'Personalizado';
+    if ($('#gaphint') && (f === 'gap' || f === 'since')) $('#gaphint').textContent = gapText(draft);
     if ('r' in el.dataset) render();
   } else if (el.id === 'find') { find = el.value; const p = el.selectionStart; render(); const n = $('#find'); n.focus(); n.setSelectionRange(p, p); }
   else if (el.id === 'jq') { jf.q = el.value; jmax = 60; $('#entries').innerHTML = entryCards(); }

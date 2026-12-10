@@ -82,6 +82,15 @@ end $$;
 create or replace function public.push_num(v jsonb) returns numeric
 language sql immutable set search_path = '' as $$ select case jsonb_typeof(v) when 'number' then (v #>> '{}')::numeric end; $$;
 
+-- Hábito de tantos em tantos dias: diz se hoje é um deles. Na dúvida, avisa.
+create or replace function public.push_gap(d jsonb, today text) returns boolean
+language plpgsql immutable set search_path = '' as $$
+begin
+  if d->>'sched' is distinct from 'gap' or d->>'period' in ('week', 'month') then return true; end if;
+  return coalesce((today::date - coalesce(nullif(d->>'since', ''), d->>'start')::date) % nullif((d->>'gap')::int, 0) = 0, true);
+exception when others then return true;
+end $$;
+
 -- Lembretes da hora: tarefas com horário e hábitos com lembrete que ainda não foram feitos.
 -- Só compara textos, para um dado estranho de uma conta não travar as outras.
 create or replace function public.push_due(p_now timestamptz) returns table (user_id uuid, key text, day text, title text, body text, url text)
@@ -103,6 +112,7 @@ language sql stable security definer set search_path = '' as $$
       and (x.data->>'sched' is distinct from 'days' or x.data->>'period' in ('week', 'month') or x.data->'days' @> to_jsonb(x.dow))
       and (x.data->>'sched' is distinct from 'mdays' or x.data->>'period' in ('week', 'month') or x.data->'mdays' @> to_jsonb(x.dom)
         or (x.last and exists (select 1 from generate_series(x.dom, 31) d where x.data->'mdays' @> to_jsonb(d))))
+      and public.push_gap(x.data, x.today)
       and not exists (select 1 from public.records l where l.user_id = x.user_id and l.id = 'log:off:' || x.today and l.data->'deleted' is distinct from 'true')
       and (x.data->>'goal' = 'neg' or x.data->>'period' in ('week', 'month') or coalesce((select sum(case when x.data->>'type' in ('mood', 'weight') then 1 else public.push_num(l.data->'value') end) from public.records l
         where l.user_id = x.user_id and l.id like 'log:%' and l.data->>'habitId' = x.id and l.data->>'date' = x.today and l.data->'deleted' is distinct from 'true'), 0) < coalesce(public.push_num(x.data->'target'), 1))
@@ -136,7 +146,7 @@ drop trigger if exists push_cheer on public.cheers;
 create trigger push_cheer after insert on public.cheers for each row execute function public.push_cheer();
 
 revoke all on function public.push_key(), public.save_sub(text, text, text, text), public.delete_sub(text), public.push_test(), public.push_call(jsonb), public.push_send(uuid, jsonb),
-  public.push_num(jsonb), public.push_due(timestamptz), public.push_tick(), public.push_cheer() from public, anon, authenticated;
+  public.push_num(jsonb), public.push_gap(jsonb, text), public.push_due(timestamptz), public.push_tick(), public.push_cheer() from public, anon, authenticated;
 grant execute on function public.push_key(), public.save_sub(text, text, text, text), public.delete_sub(text), public.push_test() to authenticated;
 
 -- Cria as chaves na primeira vez e confere os lembretes a cada minuto.

@@ -148,3 +148,15 @@ test('horários do dia: soma, junta, diminui e aproveita registro antigo', () =>
   assert.deepEqual(L.hitsOf({ date: T, value: 4, updatedAt: new Date(2026, 11, 10, 8, 5).getTime() }), [{ t: '', v: 4 }]);
   assert.deepEqual(L.hitsOf(l(4, 'x')), [{ t: '', v: 4 }]);
 });
+test('de 15 em 15 dias', () => {
+  const x = h({ sched: 'gap', gap: 15, since: '2026-11-09', start: '2026-10-01' });
+  for (const d of ['2026-10-25', '2026-11-09', '2026-11-24', '2026-12-09', '2027-03-09']) assert.equal(L.isDue(x, d), true, d);
+  assert.equal(L.isDue(x, '2026-12-08'), false); assert.equal(L.isDue(x, '2026-09-25'), false);
+  const l = { '2026-10-25': 1, '2026-11-09': 1, '2026-11-24': 1 };
+  assert.equal(L.streak(x, l, T), 3); assert.equal(L.streak(x, l, '2026-12-10'), 0);
+  assert.equal(L.streak(x, { ...l, [T]: 1 }, '2026-12-20'), 4);
+  assert.equal(L.rate(x, l, '2026-11-01', T, T), 1);
+  const m = L.medals(x, l, T);
+  assert.deepEqual([m.best, m.won, m.unit[1]], [3, 1, 'vezes']);
+  assert.equal(L.isDue({ ...x, period: 'week' }, '2026-12-08'), true);
+});

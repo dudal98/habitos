@@ -25,11 +25,15 @@ export const total = (h, logs, date) => {
 };
 // Dia fixo do mês: 29, 30 e 31 caem no último dia dos meses mais curtos.
 const onMonthDay = (days, date) => { const n = +date.slice(8), last = +monthEnd(date).slice(8); return days.some(d => Math.min(d, last) === n); };
+// De tantos em tantos dias, contando a partir de `since`.
+export const everyGap = h => periodOf(h) === 'day' && h.sched === 'gap' && h.gap >= 2;
+const onGap = (h, date) => Math.round((parse(date) - parse(h.since || h.start)) / 864e5) % h.gap === 0;
 export function isDue(h, date) {
   if (date < h.start) return false;
   if (periodOf(h) !== 'day') return true;
   if (h.sched === 'days') return h.days.includes(dow(date));
   if (h.sched === 'mdays') return onMonthDay(h.mdays ?? [], date);
+  if (everyGap(h)) return onGap(h, date);
   return true;
 }
 export function isDone(h, logs, date) {
@@ -99,8 +103,8 @@ export function bestStreak(h, logs, today) {
 }
 // Medalhas: bronze, prata, ouro e troféu.
 export function medals(h, logs, today) {
-  const p = weeklyCount(h) ? 'week' : periodOf(h), some = p === 'day' && (h.sched === 'days' || h.sched === 'mdays');
-  const tiers = p === 'week' ? [4, 12, 26, 52] : p === 'month' || (some && h.sched === 'mdays') ? [3, 6, 12, 24] : [7, 30, 100, 365];
+  const p = weeklyCount(h) ? 'week' : periodOf(h), some = p === 'day' && (h.sched === 'days' || h.sched === 'mdays' || everyGap(h));
+  const tiers = p === 'week' ? [4, 12, 26, 52] : p === 'month' || (some && (h.sched === 'mdays' || (everyGap(h) && h.gap > 7))) ? [3, 6, 12, 24] : [7, 30, 100, 365];
   const best = bestStreak(h, logs, today), unit = some ? ['vez', 'vezes'] : { day: ['dia', 'dias'], week: ['semana', 'semanas'], month: ['mês', 'meses'] }[p];
   return { best, tiers, unit, won: tiers.filter(t => best >= t).length };
 }

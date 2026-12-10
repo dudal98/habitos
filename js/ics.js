@@ -3,14 +3,16 @@ import { pad, ymd, parse, addDays, dow, monthEnd } from './logic.js';
 
 const DAY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
 const compact = s => s.replaceAll('-', '');
-// ev: { id, title, date, time, dur, days?, mdays? } — sem days e mdays, o evento não se repete.
+// ev: { id, title, date, time, dur, days?, mdays?, gap? } — sem days, mdays e gap, o evento não se repete.
 export function rule(ev) {
+  if (ev.gap) return `FREQ=DAILY;INTERVAL=${ev.gap}`;
   if (ev.mdays?.length) return `FREQ=MONTHLY;BYMONTHDAY=${[...ev.mdays].sort((a, b) => a - b).map(d => (d === 31 ? -1 : d)).join(',')}`;
   if (!ev.days?.length) return '';
   return ev.days.length === 7 ? 'FREQ=DAILY' : `FREQ=WEEKLY;BYDAY=${[...ev.days].sort((a, b) => a - b).map(d => DAY[d]).join(',')}`;
 }
 // A primeira data, a partir de `from`, em que o evento acontece.
 export function firstDate(ev, from) {
+  if (ev.gap) { const n = Math.round((parse(from) - parse(ev.since)) / 864e5) % ev.gap; return n ? addDays(from, n > 0 ? ev.gap - n : -n) : from; }
   for (let d = from, i = 0; i < 70; d = addDays(d, 1), i++) {
     if (ev.mdays?.length) { if (ev.mdays.includes(+d.slice(8)) || (ev.mdays.includes(31) && d === monthEnd(d))) return d; } else if (!ev.days?.length || ev.days.includes(dow(d))) return d;
   }
